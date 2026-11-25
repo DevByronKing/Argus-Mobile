@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Argus AI",
+    "slug": "argus-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "argus-app",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#060913"
+    },
+    "ios": {
+      "bundleIdentifier": "br.com.argus.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "br.com.argus.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#060913",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-splash-screen",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-notifications",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Permitir que o Argus AI utilize Face ID ou biometria para proteger seu Passaporte Cognitivo."
+        }
+      ]
+    ]
+  }
+}

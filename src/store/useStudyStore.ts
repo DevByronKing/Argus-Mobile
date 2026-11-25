@@ -1,0 +1,430 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import {
+  INITIAL_DAILY_MISSIONS,
+  INITIAL_EXAMS,
+  INITIAL_FLASHCARDS,
+  INITIAL_METRICS,
+} from '@/lib/data/initialData';
+import { INITIAL_MISTAKES } from '@/lib/data/mockExams';
+import { calculateNextReview, type SM2Quality } from '@/lib/sm2';
+import type {
+  CopilotMessage,
+  DailyMission,
+  DiscursiveSubmission,
+  ErrorType,
+  ExamNotice,
+  ExamTopic,
+  Flashcard,
+  MistakeEntry,
+  MockExamResult,
+  Question,
+  SmartSubjectSummary,
+  UserMetrics,
+} from '@/lib/types';
+
+interface StudyState {
+  activeExam: ExamNotice;
+  customExams: ExamNotice[];
+  setActiveExam: (exam: ExamNotice) => void;
+  selectExamByTitleOrId: (titleOrId: string, banca?: string) => void;
+  addCustomExam: (exam: ExamNotice) => void;
+  cycleTopicStatus: (subjectId: string, topicId: string) => void;
+
+  mistakes: MistakeEntry[];
+  addMistake: (entry: MistakeEntry) => void;
+  markMistakeOvercome: (id: string) => void;
+  updateMistakeNote: (id: string, note: string) => void;
+
+  flashcards: Flashcard[];
+  reviewFlashcard: (cardId: string, quality: SM2Quality) => void;
+  addFlashcard: (
+    card: Omit<Flashcard, 'id' | 'repetitions' | 'easeFactor' | 'intervalDays'>
+  ) => void;
+  addFlashcardsBatch: (
+    cards: Array<
+      Omit<Flashcard, 'id' | 'repetitions' | 'easeFactor' | 'intervalDays'>
+    >
+  ) => void;
+
+  metrics: UserMetrics;
+  recordQuestionResult: (
+    isCorrect: boolean,
+    banca?: string,
+    errorType?: ErrorType
+  ) => void;
+  addStudyMinutes: (minutes: number) => void;
+  recordArticleRead: () => void;
+
+  mockExamHistory: MockExamResult[];
+  recordMockExamResult: (result: MockExamResult) => void;
+
+  customSummaries: SmartSubjectSummary[];
+  addCustomSummary: (summary: SmartSubjectSummary) => void;
+
+  completedBlockIds: string[];
+  toggleScheduleBlock: (blockId: string, durationMinutes?: number) => void;
+
+  discursiveHistory: DiscursiveSubmission[];
+  addDiscursiveSubmission: (sub: DiscursiveSubmission) => void;
+
+  copilotMessages: CopilotMessage[];
+  addCopilotMessage: (msg: CopilotMessage) => void;
+  clearCopilotMessages: () => void;
+
+  cachedQuestions: Question[];
+  setCachedQuestions: (questions: Question[]) => void;
+
+  dailyMissions: DailyMission[];
+  advanceMission: (id: string, delta?: number) => void;
+
+  dailyReminderEnabled: boolean;
+  dailyReminderHour: number;
+  setDailyReminder: (enabled: boolean, hour?: number) => void;
+
+  biometricLockEnabled: boolean;
+  setBiometricLock: (enabled: boolean) => void;
+
+  lastCloudSyncAt: string | null;
+  setLastCloudSyncAt: (iso: string) => void;
+}
+
+const TOPIC_STATUS_ORDER: ExamTopic['status'][] = [
+  'Não Estudado',
+  'Ponto Cego',
+  'Instável',
+  'Dominado',
+];
+
+export const useStudyStore = create<StudyState>()(
+  persist(
+    (set) => ({
+      activeExam: INITIAL_EXAMS[0],
+      customExams: [],
+
+      setActiveExam: (exam) => set({ activeExam: exam }),
+
+      selectExamByTitleOrId: (titleOrId, banca) =>
+        set((state) => {
+          const all = [...state.customExams, ...INITIAL_EXAMS];
+          const lower = titleOrId.toLowerCase();
+          const matched = all.find(
+            (e) =>
+              e.id.toLowerCase() === lower ||
+              e.title.toLowerCase().includes(lower) ||
+              lower.includes(e.institution.toLowerCase())
+          );
+          if (matched) {
+            return { activeExam: matched };
+          }
+          return {
+            activeExam: {
+              ...state.activeExam,
+              id: `custom-${Date.now()}`,
+              title: titleOrId,
+              banca: banca || state.activeExam.banca,
+            },
+          };
+        }),
+
+      addCustomExam: (exam) =>
+        set((state) => ({
+          customExams: [exam, ...state.customExams],
+          activeExam: exam,
+        })),
+
+      cycleTopicStatus: (subjectId, topicId) =>
+        set((state) => ({
+          activeExam: {
+            ...state.activeExam,
+            subjects: state.activeExam.subjects.map((sub) => {
+              if (sub.id !== subjectId) return sub;
+              return {
+                ...sub,
+                topics: sub.topics.map((top) => {
+                  if (top.id !== topicId) return top;
+                  const idx = TOPIC_STATUS_ORDER.indexOf(top.status);
+                  const nextStatus =
+                    TOPIC_STATUS_ORDER[(idx + 1) % TOPIC_STATUS_ORDER.length];
+                  return { ...top, status: nextStatus };
+                }),
+              };
+            }),
+          },
+        })),
+
+      mistakes: INITIAL_MISTAKES,
+
+      addMistake: (entry) =>
+        set((state) => ({
+          mistakes: [
+            entry,
+            ...state.mistakes.filter((m) => m.question.id !== entry.question.id),
+          ],
+        })),
+
+      markMistakeOvercome: (id) =>
+        set((state) => ({
+          mistakes: state.mistakes.map((m) =>
+            m.id === id
+              ? {
+                  ...m,
+                  isOvercome: true,
+                  overcomeAt: new Date().toISOString(),
+                  revancheAttemptsCount: (m.revancheAttemptsCount || 0) + 1,
+                }
+              : m
+          ),
+        })),
+
+      updateMistakeNote: (id, note) =>
+        set((state) => ({
+          mistakes: state.mistakes.map((m) =>
+            m.id === id ? { ...m, userPersonalNote: note } : m
+          ),
+        })),
+
+      flashcards: INITIAL_FLASHCARDS,
+
+      reviewFlashcard: (cardId, quality) =>
+        set((state) => {
+          const nextFlashcards = state.flashcards.map((card) =>
+            card.id === cardId ? calculateNextReview(card, quality) : card
+          );
+          const nextMissions = state.dailyMissions.map((m) => {
+            if (m.id !== 'mis-2') return m;
+            const current = Math.min(m.target, m.current + 1);
+            return { ...m, current, completed: current >= m.target };
+          });
+          return {
+            flashcards: nextFlashcards,
+            dailyMissions: nextMissions,
+            metrics: {
+              ...state.metrics,
+              flashcardsReviewed: (state.metrics.flashcardsReviewed || 0) + 1,
+            },
+          };
+        }),
+
+      addFlashcard: (card) =>
+        set((state) => ({
+          flashcards: [
+            {
+              ...card,
+              id: `fc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              repetitions: 0,
+              easeFactor: 2.5,
+              intervalDays: 1,
+            },
+            ...state.flashcards,
+          ],
+        })),
+
+      addFlashcardsBatch: (cards) =>
+        set((state) => {
+          const now = Date.now();
+          const created: Flashcard[] = cards.map((c, idx) => ({
+            ...c,
+            id: `fc-batch-${now}-${idx}`,
+            repetitions: 0,
+            easeFactor: 2.5,
+            intervalDays: 1,
+          }));
+          return {
+            flashcards: [...created, ...state.flashcards],
+          };
+        }),
+
+      metrics: INITIAL_METRICS,
+
+      recordQuestionResult: (isCorrect, banca, errorType) =>
+        set((state) => {
+          const totalAnswered = state.metrics.totalAnswered + 1;
+          const totalCorrect =
+            state.metrics.totalCorrect + (isCorrect ? 1 : 0);
+          const globalAccuracy = Math.round(
+            (totalCorrect / totalAnswered) * 100
+          );
+          const errDist = { ...state.metrics.errorDistribution };
+          if (!isCorrect && errorType) {
+            errDist[errorType] = (errDist[errorType] || 0) + 1;
+          }
+          const bancaAlignment = state.metrics.bancaAlignment.map((item) => {
+            if (!banca || item.banca.toLowerCase() !== banca.toLowerCase()) {
+              return item;
+            }
+            const delta = isCorrect ? 2 : -1;
+            return {
+              ...item,
+              userProficiency: Math.min(
+                100,
+                Math.max(15, item.userProficiency + delta)
+              ),
+            };
+          });
+          const nextMissions = state.dailyMissions.map((m) => {
+            if (m.id !== 'mis-1') return m;
+            const current = Math.min(m.target, m.current + 1);
+            return { ...m, current, completed: current >= m.target };
+          });
+          return {
+            metrics: {
+              ...state.metrics,
+              totalAnswered,
+              totalCorrect,
+              globalAccuracy,
+              probabilityOfPassing: Math.min(
+                98,
+                Math.max(25, Math.round(globalAccuracy * 0.88 + 12))
+              ),
+              errorDistribution: errDist,
+              bancaAlignment,
+            },
+            dailyMissions: nextMissions,
+          };
+        }),
+
+      addStudyMinutes: (minutes) =>
+        set((state) => ({
+          metrics: {
+            ...state.metrics,
+            totalStudyMinutes:
+              (state.metrics.totalStudyMinutes || 0) + Math.max(0, minutes),
+          },
+        })),
+
+      recordArticleRead: () =>
+        set((state) => ({
+          metrics: {
+            ...state.metrics,
+            articlesRead: (state.metrics.articlesRead || 0) + 1,
+          },
+          dailyMissions: state.dailyMissions.map((m) => {
+            if (m.id !== 'mis-3') return m;
+            const current = Math.min(m.target, m.current + 1);
+            return { ...m, current, completed: current >= m.target };
+          }),
+        })),
+
+      mockExamHistory: [],
+
+      recordMockExamResult: (result) =>
+        set((state) => {
+          const addedAnswered = result.answeredCount;
+          const addedCorrect = result.correctCount;
+          const totalAnswered = state.metrics.totalAnswered + addedAnswered;
+          const totalCorrect = state.metrics.totalCorrect + addedCorrect;
+          const globalAccuracy =
+            totalAnswered > 0
+              ? Math.round((totalCorrect / totalAnswered) * 100)
+              : state.metrics.globalAccuracy;
+          const spentMin = Math.max(1, Math.round(result.timeSpentSeconds / 60));
+
+          return {
+            mockExamHistory: [result, ...state.mockExamHistory].slice(0, 20),
+            metrics: {
+              ...state.metrics,
+              totalAnswered,
+              totalCorrect,
+              globalAccuracy,
+              mockExamsCompleted: (state.metrics.mockExamsCompleted || 0) + 1,
+              totalStudyMinutes:
+                (state.metrics.totalStudyMinutes || 0) + spentMin,
+              probabilityOfPassing: Math.min(
+                98,
+                Math.max(25, Math.round(globalAccuracy * 0.88 + 12))
+              ),
+            },
+          };
+        }),
+
+      customSummaries: [],
+
+      addCustomSummary: (summary) =>
+        set((state) => ({
+          customSummaries: [summary, ...state.customSummaries],
+        })),
+
+      completedBlockIds: [],
+
+      toggleScheduleBlock: (blockId, durationMinutes = 45) =>
+        set((state) => {
+          const already = state.completedBlockIds.includes(blockId);
+          const completedBlockIds = already
+            ? state.completedBlockIds.filter((id) => id !== blockId)
+            : [...state.completedBlockIds, blockId];
+          const nextMissions = state.dailyMissions.map((m) => {
+            if (m.id !== 'mis-3' || already) return m;
+            const current = Math.min(m.target, m.current + 1);
+            return { ...m, current, completed: current >= m.target };
+          });
+          return {
+            completedBlockIds,
+            dailyMissions: nextMissions,
+            metrics: {
+              ...state.metrics,
+              totalStudyMinutes: Math.max(
+                0,
+                (state.metrics.totalStudyMinutes || 0) +
+                  (already ? -durationMinutes : durationMinutes)
+              ),
+            },
+          };
+        }),
+
+      discursiveHistory: [],
+
+      addDiscursiveSubmission: (sub) =>
+        set((state) => ({
+          discursiveHistory: [sub, ...state.discursiveHistory].slice(0, 20),
+          dailyMissions: state.dailyMissions.map((m) =>
+            m.id === 'mis-4' ? { ...m, current: 1, completed: true } : m
+          ),
+        })),
+
+      copilotMessages: [],
+
+      addCopilotMessage: (msg) =>
+        set((state) => ({
+          copilotMessages: [...state.copilotMessages, msg].slice(-40),
+        })),
+
+      clearCopilotMessages: () => set({ copilotMessages: [] }),
+
+      cachedQuestions: [],
+      setCachedQuestions: (questions) =>
+        set({ cachedQuestions: questions.slice(0, 50) }),
+
+      dailyMissions: INITIAL_DAILY_MISSIONS,
+
+      advanceMission: (id, delta = 1) =>
+        set((state) => ({
+          dailyMissions: state.dailyMissions.map((m) => {
+            if (m.id !== id) return m;
+            const current = Math.min(m.target, m.current + delta);
+            return { ...m, current, completed: current >= m.target };
+          }),
+        })),
+
+      dailyReminderEnabled: false,
+      dailyReminderHour: 19,
+      setDailyReminder: (enabled, hour) =>
+        set((state) => ({
+          dailyReminderEnabled: enabled,
+          dailyReminderHour:
+            typeof hour === 'number' ? hour : state.dailyReminderHour,
+        })),
+
+      biometricLockEnabled: false,
+      setBiometricLock: (enabled) => set({ biometricLockEnabled: enabled }),
+
+      lastCloudSyncAt: null,
+      setLastCloudSyncAt: (iso) => set({ lastCloudSyncAt: iso }),
+    }),
+    {
+      name: 'argus-mobile-study-storage',
+      storage: createJSONStorage(() => AsyncStorage),
+    }
+  )
+);

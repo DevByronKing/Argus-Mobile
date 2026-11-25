@@ -1,0 +1,186 @@
+import React from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { haptics } from '@/services/haptics';
+import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
+
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'danger'
+  | 'success'
+  | 'emerald';
+
+interface ButtonProps {
+  title: string;
+  onPress: () => void;
+  variant?: ButtonVariant;
+  loading?: boolean;
+  disabled?: boolean;
+  icon?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  fullWidth?: boolean;
+  compact?: boolean;
+}
+
+export function Button({
+  title,
+  onPress,
+  variant = 'primary',
+  loading = false,
+  disabled = false,
+  icon,
+  style,
+  fullWidth = true,
+  compact = false,
+}: ButtonProps) {
+  const { colors } = useAppTheme();
+  const isDisabled = disabled || loading;
+
+  const handlePress = () => {
+    if (isDisabled) return;
+    haptics.tapLight();
+    onPress();
+  };
+
+  const isEmerald = variant === 'success' || variant === 'emerald';
+  const isGradient = variant === 'primary' || isEmerald;
+  const textColor =
+    variant === 'secondary'
+      ? colors.textPrimary
+      : variant === 'ghost'
+        ? colors.textSecondary
+        : variant === 'danger'
+          ? colors.accentRed
+          : '#FFFFFF';
+
+  const content = loading ? (
+    <ActivityIndicator size="small" color={textColor} />
+  ) : (
+    <>
+      {icon}
+      <Text
+        style={[
+          styles.label,
+          compact && styles.labelCompact,
+          { color: textColor },
+        ]}
+      >
+        {title}
+      </Text>
+    </>
+  );
+
+  if (isGradient) {
+    return (
+      <Pressable
+        onPress={handlePress}
+        disabled={isDisabled}
+        style={({ pressed }) => [
+          fullWidth && styles.fullWidth,
+          styles.shadowBrand,
+          pressed && !isDisabled && styles.pressed,
+          isDisabled && styles.disabled,
+          style,
+        ]}
+      >
+        <LinearGradient
+          colors={isEmerald ? colors.gradientEmerald : colors.gradientPrimary}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0.5 }}
+          style={[styles.base, compact && styles.compact]}
+        >
+          {content}
+        </LinearGradient>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      disabled={isDisabled}
+      style={({ pressed }) => [
+        styles.base,
+        compact && styles.compact,
+        fullWidth && styles.fullWidth,
+        variant === 'secondary' && {
+          backgroundColor: colors.bgSurface,
+          borderWidth: 1,
+          borderColor: colors.borderStrong,
+        },
+        variant === 'ghost' && {
+          backgroundColor: 'transparent',
+        },
+        variant === 'danger' && {
+          backgroundColor: colors.accentRedSoft,
+          borderWidth: 1,
+          borderColor: 'rgba(225, 29, 72, 0.35)',
+        },
+        pressed && !isDisabled && styles.pressed,
+        isDisabled && styles.disabled,
+        style,
+      ]}
+    >
+      <View style={styles.innerRow}>{content}</View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    borderRadius: radius.md,
+  },
+  innerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  compact: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  shadowBrand: {
+    shadowColor: '#2563EB',
+    shadowOpacity: 0.24,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  pressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.978 }],
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  label: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.base,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  labelCompact: {
+    fontSize: fontSize.sm,
+  },
+});

@@ -1,0 +1,332 @@
+import { ALL_OFFICIAL_QUESTIONS } from '@/lib/questions';
+import type {
+  DiscursiveEvaluation,
+  ExamNotice,
+  Question,
+  SessionResponse,
+  SubscriptionPlan,
+} from '@/lib/types';
+import { secureStorage } from './secureStorage';
+
+export const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_URL || 'https://argus-edu.vercel.app'
+).replace(/\/$/, '');
+
+export interface LegalDiagnosticResponse {
+  source?: string;
+  errorType: 'pegadinha_banca' | 'lacuna_teorica' | 'leitura_apressada' | 'curva_esquecimento';
+  officialArticle: string;
+  exactLawQuote: string;
+  bancaTrapIdentified: string;
+  actionableAdvice: string;
+  flashcardFront: string;
+  flashcardBack: string;
+  reviewIntervalDays: number;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  requiresUpgrade?: boolean;
+
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    requiresUpgrade?: boolean
+  ) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.requiresUpgrade = requiresUpgrade;
+  }
+}
+
+export function extractAuthToken(payload: any): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const token =
+    payload?.session?.accessToken ||
+    payload?.session?.access_token ||
+    payload?.token ||
+    null;
+  return typeof token === 'string' && token.length > 0 ? token : null;
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit & { timeoutMs?: number; skipAuth?: boolean } = {}
+): Promise<T> {
+  const { timeoutMs = 15000, skipAuth = false, headers, ...rest } = options;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const token = skipAuth ? null : await secureStorage.getToken();
+    const mergedHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(headers as Record<string, string>),
+    };
+    if (token) {
+      mergedHeaders.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      ...rest,
+      headers: mergedHeaders,
+      signal: controller.signal,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new ApiError(
+        data?.error || `Erro HTTP ${res.status}`,
+        res.status,
+        data?.code,
+        res.status === 402 || data?.code === 'PAYMENT_REQUIRED'
+      );
+    }
+    return data as T;
+  } catch (err: any) {
+    if (err instanceof ApiError) throw err;
+    if (err?.name === 'AbortError') {
+      throw new ApiError(
+        'Tempo de resposta esgotado. Verifique sua conexão e tente novamente.',
+        408,
+        'TIMEOUT'
+      );
+    }
+    throw new ApiError(
+      err?.message || 'Falha de conexão com o servidor Argus.',
+      0,
+      'NETWORK_ERROR'
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const authApi = {
+  async login(email: string, password: string) {
+    const data = await apiFetch<any>('/api/auth/login', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email, password }),
+    });
+    const token = extractAuthToken(data);
+    if (token) {
+      await secureStorage.setToken(token);
+    }
+    return { ...data, token };
+  },
+
+  async register(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    targetExam?: string;
+    birthDate: string;
+    parentalConsent?: boolean;
+    guardianName?: string;
+    guardianContact?: string;
+  }) {
+    const data = await apiFetch<any>('/api/auth/register', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify(payload),
+    });
+    const token = extractAuthToken(data);
+    if (token) {
+      await secureStorage.setToken(token);
+    }
+    return { ...data, token };
+  },
+
+  async getSession(): Promise<SessionResponse> {
+    return apiFetch<SessionResponse>('/api/auth/session', {
+      method: 'GET',
+      timeoutMs: 10000,
+    });
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST', timeoutMs: 6000 });
+    } catch {
+      // Logout local deve prosseguir mesmo se offline
+    } finally {
+      await secureStorage.deleteToken();
+    }
+  },
+
+  async forgotPassword(email: string) {
+    return apiFetch<{ success: boolean; message?: string }>(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ email }),
+      }
+    );
+  },
+
+  getGoogleOAuthUrl(): string {
+    const redirectTo = encodeURIComponent('argus-app://auth/callback');
+    return `${API_BASE_URL}/api/auth/google?redirect_to=${redirectTo}`;
+  },
+};
+
+export const questionsApi = {
+  async fetchQuestions(params: {
+    banca?: string;
+    subject?: string;
+    limit?: number;
+  } = {}): Promise<{ questions: Question[]; source: 'api' | 'offline' }> {
+    const query = new URLSearchParams();
+    if (params.banca && params.banca !== 'Todas') {
+      query.set('banca', params.banca);
+    }
+    if (params.subject && params.subject !== 'Todas') {
+      query.set('subject', params.subject);
+    }
+    query.set('limit', String(params.limit || 10));
+
+    try {
+      const data = await apiFetch<{ success: boolean; questions?: Question[] }>(
+        `/api/questions?${query.toString()}`,
+        { method: 'GET', timeoutMs: 8000 }
+      );
+      if (Array.isArray(data?.questions) && data.questions.length > 0) {
+        return { questions: data.questions, source: 'api' };
+      }
+    } catch {
+      // Fallback offline garantido
+    }
+
+    let filtered = [...ALL_OFFICIAL_QUESTIONS];
+    if (params.banca && params.banca !== 'Todas') {
+      const b = params.banca.toLowerCase();
+      filtered = filtered.filter((q) => q.banca.toLowerCase() === b);
+    }
+    if (params.subject && params.subject !== 'Todas') {
+      const s = params.subject.toLowerCase();
+      filtered = filtered.filter((q) =>
+        q.subjectName.toLowerCase().includes(s)
+      );
+    }
+    return {
+      questions: filtered.slice(0, params.limit || 10),
+      source: 'offline',
+    };
+  },
+};
+
+export const aiApi = {
+  async generateDiagnosis(payload: {
+    questionId?: string;
+    questionStatement: string;
+    banca: string;
+    subject: string;
+    topic: string;
+    selectedOptionText: string;
+    isCorrect: boolean;
+    confidenceLevel: 'alta' | 'media' | 'chute';
+    knownLawArticle?: string;
+    knownExplanation?: string;
+    knownTrap?: string;
+  }): Promise<LegalDiagnosticResponse> {
+    const res = await apiFetch<{
+      success: boolean;
+      data: LegalDiagnosticResponse;
+    }>('/api/diagnosis', {
+      method: 'POST',
+      timeoutMs: 22000,
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async askCopilot(payload: {
+    query: string;
+    studentProfile: Record<string, any>;
+    examContext: Record<string, any>;
+    history: Array<{ sender: 'user' | 'assistant'; text: string }>;
+  }): Promise<{
+    text: string;
+    source?: string;
+    quickAction?: { label: string; actionTab: string };
+  }> {
+    const res = await apiFetch<any>('/api/copilot', {
+      method: 'POST',
+      timeoutMs: 20000,
+      body: JSON.stringify(payload),
+    });
+    return {
+      text: res.text || res.reply || res.response || '',
+      source: res.source,
+      quickAction: res.quickAction,
+    };
+  },
+
+  async evaluateDiscursive(payload: {
+    essayText: string;
+    promptTitle: string;
+    banca: string;
+    motivatingText: string;
+    mandatoryTopics: Array<{ id: string; description: string; maxPoints: number }>;
+    minLines: number;
+    maxLines: number;
+    totalLinesUsed: number;
+  }): Promise<{ evaluation: DiscursiveEvaluation; source?: string }> {
+    const res = await apiFetch<{
+      success: boolean;
+      data: DiscursiveEvaluation;
+      source?: string;
+    }>('/api/discursive', {
+      method: 'POST',
+      timeoutMs: 28000,
+      body: JSON.stringify(payload),
+    });
+    return { evaluation: res.data, source: res.source };
+  },
+};
+
+export const editalApi = {
+  async parseEdital(payload: {
+    examTitle: string;
+    role: string;
+    banca: string;
+    editalText: string;
+  }): Promise<ExamNotice> {
+    const res = await apiFetch<{ success: boolean; data: ExamNotice }>(
+      '/api/edital',
+      {
+        method: 'POST',
+        timeoutMs: 20000,
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+};
+
+export const supportApi = {
+  async openTicket(payload: {
+    studentName: string;
+    studentEmail: string;
+    category: string;
+    message: string;
+    currentTab?: string;
+    targetExam?: string;
+  }) {
+    return apiFetch<{ success: boolean; message?: string }>('/api/support', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const checkoutApi = {
+  getExternalCheckoutUrl(planId: SubscriptionPlan = 'lancamento'): string {
+    return `${API_BASE_URL}/?tab=pricing&plan=${encodeURIComponent(planId)}&source=mobile`;
+  },
+};
