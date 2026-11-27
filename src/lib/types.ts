@@ -154,6 +154,7 @@ export type Flashcard = {
   intervalDays: number;
   repetitions: number;
   easeFactor: number;
+  tags?: string[];
 };
 
 export type UserMetrics = {
@@ -558,3 +559,9 @@ export interface BancaPsychometricProfile {
   antidoteGoldenRule: string;
   studentVulnerabilityRate: number;
 }
+
+export type StudyCycleMethod =
+  | 'ciclo_meirelles'
+  | 'pareto_80_20'
+  | 'blocos_fixos'
+  | 'sprint_reta_final';

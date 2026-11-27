@@ -1,13 +1,8 @@
-Add-Type -AssemblyName System.Drawing
+﻿Add-Type -AssemblyName System.Drawing
 
 $ErrorActionPreference = 'Stop'
 
 $assetsDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'assets'
-$sourceLogoPath = Join-Path $assetsDir 'logo-512.png'
-
-if (-not (Test-Path $sourceLogoPath)) {
-  throw "Official logo-512.png not found at $sourceLogoPath"
-}
 
 function New-Color([int]$a, [int]$r, [int]$g, [int]$b) {
   return [System.Drawing.Color]::FromArgb($a, $r, $g, $b)
@@ -27,13 +22,89 @@ function Add-RadialBackground([System.Drawing.Graphics]$g, [int]$size) {
   $path.Dispose()
 }
 
-$srcImg = [System.Drawing.Image]::FromFile($sourceLogoPath)
+function Draw-ArgusGeometricMark(
+  [System.Drawing.Graphics]$g,
+  [int]$canvasSize,
+  [float]$scale,
+  [bool]$monochrome
+) {
+  $box = $canvasSize * $scale
+  $ox = ($canvasSize - $box) / 2.0
+  $oy = ($canvasSize - $box) / 2.0
+  $u = $box / 64.0
 
-function Save-CompositedAsset(
+  # Anel externo de precisão
+  $ringPenColor = if ($monochrome) { New-Color 220 255 255 255 } else { New-Color 64 56 189 248 }
+  $ringPen = New-Object System.Drawing.Pen($ringPenColor, [float](1.8 * $u))
+  $ringRect = New-Object System.Drawing.RectangleF(
+    [float]($ox + 10 * $u),
+    [float]($oy + 10 * $u),
+    [float](44 * $u),
+    [float](44 * $u)
+  )
+  $g.DrawEllipse($ringPen, $ringRect)
+  $ringPen.Dispose()
+
+  # Polígono geométrico do vértice "A"
+  $pts = [System.Drawing.PointF[]]@(
+    (New-Object System.Drawing.PointF([float]($ox + 32.0 * $u), [float]($oy + 13.0 * $u))),
+    (New-Object System.Drawing.PointF([float]($ox + 49.0 * $u), [float]($oy + 49.0 * $u))),
+    (New-Object System.Drawing.PointF([float]($ox + 41.8 * $u), [float]($oy + 49.0 * $u))),
+    (New-Object System.Drawing.PointF([float]($ox + 32.0 * $u), [float]($oy + 27.6 * $u))),
+    (New-Object System.Drawing.PointF([float]($ox + 22.2 * $u), [float]($oy + 49.0 * $u))),
+    (New-Object System.Drawing.PointF([float]($ox + 15.0 * $u), [float]($oy + 49.0 * $u)))
+  )
+
+  if ($monochrome) {
+    $aBrush = New-Object System.Drawing.SolidBrush((New-Color 255 255 255 255))
+  } else {
+    $gradRect = New-Object System.Drawing.RectangleF(
+      [float]($ox + 15 * $u),
+      [float]($oy + 13 * $u),
+      [float](34 * $u),
+      [float](36 * $u)
+    )
+    $aBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+      $gradRect,
+      (New-Color 255 56 189 248),
+      (New-Color 255 29 78 216),
+      45.0
+    )
+  }
+  $g.FillPolygon($aBrush, $pts)
+  $aBrush.Dispose()
+
+  # Íris / Núcleo de Foco
+  $irisColor = if ($monochrome) { New-Color 255 255 255 255 } else { New-Color 255 34 211 238 }
+  $irisBrush = New-Object System.Drawing.SolidBrush($irisColor)
+  $irisRect = New-Object System.Drawing.RectangleF(
+    [float]($ox + 27.8 * $u),
+    [float]($oy + 35.3 * $u),
+    [float](8.4 * $u),
+    [float](8.4 * $u)
+  )
+  $g.FillEllipse($irisBrush, $irisRect)
+  $irisBrush.Dispose()
+
+  if (-not $monochrome) {
+    $coreBrush = New-Object System.Drawing.SolidBrush((New-Color 255 11 17 32))
+    $coreRect = New-Object System.Drawing.RectangleF(
+      [float]($ox + 30.2 * $u),
+      [float]($oy + 37.7 * $u),
+      [float](3.6 * $u),
+      [float](3.6 * $u)
+    )
+    $g.FillEllipse($coreBrush, $coreRect)
+    $coreBrush.Dispose()
+  }
+}
+
+function Save-GeometricAsset(
   [string]$fileName,
   [int]$size,
   [bool]$withBg,
-  [float]$logoScale
+  [float]$logoScale,
+  [bool]$monochrome = $false
 ) {
   $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -48,10 +119,7 @@ function Save-CompositedAsset(
   }
 
   if ($logoScale -gt 0) {
-    $drawSize = [int]([Math]::Round($size * $logoScale))
-    $offset = [int]([Math]::Round(($size - $drawSize) / 2.0))
-    $destRect = New-Object System.Drawing.Rectangle($offset, $offset, $drawSize, $drawSize)
-    $g.DrawImage($srcImg, $destRect)
+    Draw-ArgusGeometricMark $g $size $logoScale $monochrome
   }
 
   $outPath = Join-Path $assetsDir $fileName
@@ -60,11 +128,11 @@ function Save-CompositedAsset(
   $bmp.Dispose()
 }
 
-Save-CompositedAsset 'icon.png' 1024 $true 0.86
-Save-CompositedAsset 'splash-icon.png' 1024 $false 0.78
-Save-CompositedAsset 'android-icon-foreground.png' 1024 $false 0.64
-Save-CompositedAsset 'android-icon-background.png' 1024 $true 0.0
-Save-CompositedAsset 'favicon.png' 48 $true 0.92
+Save-GeometricAsset 'icon.png' 1024 $true 0.84
+Save-GeometricAsset 'splash-icon.png' 1024 $false 0.78
+Save-GeometricAsset 'android-icon-foreground.png' 1024 $false 0.66
+Save-GeometricAsset 'android-icon-background.png' 1024 $true 0.0
+Save-GeometricAsset 'android-icon-monochrome.png' 1024 $false 0.66 $true
+Save-GeometricAsset 'favicon.png' 48 $true 0.90
 
-$srcImg.Dispose()
-Write-Output 'Official Argus Web brand assets composited successfully.'
+Write-Output 'Geometric Argus brand assets generated successfully.'

@@ -129,8 +129,8 @@ export default function CopilotTab() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScreenHeader
-          title="Tutor IA Argus"
-          subtitle={`Especialista ${activeExam.banca} • Google Gemini`}
+          title="Tutor Cognitivo Argus"
+          subtitle={`Especialista ${activeExam.banca} • Inteligência Aplicada`}
           rightSlot={
             messages.length > 0 ? (
               <Pressable

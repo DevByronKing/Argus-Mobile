@@ -69,21 +69,38 @@ export default function OnboardingScreen() {
   );
   const [targetCareer, setTargetCareer] = useState<
     StudentProfile['targetCareer']
-  >(draft?.targetCareer || existingProfile.targetCareer || 'fiscal');
+  >(draft?.targetCareer || existingProfile.targetCareer || 'tribunais');
   const [targetExamTitle, setTargetExamTitle] = useState(
     draft?.targetExamTitle ||
       existingProfile.targetExamTitle ||
       POPULAR_TARGETS[0].title
   );
   const [targetBanca, setTargetBanca] = useState(
-    draft?.targetBanca || existingProfile.targetBanca || 'FGV'
+    draft?.targetBanca || existingProfile.targetBanca || 'Vunesp'
   );
   const [dailyHoursGoal, setDailyHoursGoal] = useState(
     draft?.dailyHoursGoal || existingProfile.dailyHoursGoal || 4
   );
-  const [weakSubject, setWeakSubject] = useState(
-    draft?.weakSubject || existingProfile.weakSubject || FOCUS_AREA_OPTIONS[0]
-  );
+
+  const initialFocusList = useMemo(() => {
+    if (draft?.focusSubjects && draft.focusSubjects.length > 0) {
+      return draft.focusSubjects;
+    }
+    if (
+      existingProfile.focusSubjects &&
+      existingProfile.focusSubjects.length > 0
+    ) {
+      return existingProfile.focusSubjects;
+    }
+    return [
+      draft?.weakSubject ||
+        existingProfile.weakSubject ||
+        FOCUS_AREA_OPTIONS[0],
+    ];
+  }, []);
+
+  const [focusSubjects, setFocusSubjects] = useState<string[]>(initialFocusList);
+  const [showAllCareers, setShowAllCareers] = useState(false);
   const [guardianId, setGuardianId] = useState<GuardianAnimalId>(
     draft?.guardianAnimalId || existingProfile.guardianAnimalId || 'gaviao'
   );
@@ -98,7 +115,8 @@ export default function OnboardingScreen() {
       targetExamTitle,
       targetBanca,
       dailyHoursGoal,
-      weakSubject,
+      weakSubject: focusSubjects[0] || FOCUS_AREA_OPTIONS[0],
+      focusSubjects,
       guardianAnimalId: guardianId,
     });
   }, [
@@ -109,7 +127,7 @@ export default function OnboardingScreen() {
     targetExamTitle,
     targetBanca,
     dailyHoursGoal,
-    weakSubject,
+    focusSubjects,
     guardianId,
     saveOnboardingDraft,
   ]);
@@ -128,13 +146,28 @@ export default function OnboardingScreen() {
   const filteredTargets = useMemo(() => {
     const query = examSearch.trim().toLowerCase();
     return POPULAR_TARGETS.filter((t) => {
-      if (!query) return t.career === targetCareer || POPULAR_TARGETS.length > 0;
-      return (
-        t.title.toLowerCase().includes(query) ||
-        t.banca.toLowerCase().includes(query)
-      );
+      if (query.length > 0) {
+        return (
+          t.title.toLowerCase().includes(query) ||
+          t.banca.toLowerCase().includes(query) ||
+          t.description.toLowerCase().includes(query)
+        );
+      }
+      if (showAllCareers) return true;
+      return t.career === targetCareer;
     });
-  }, [examSearch, targetCareer]);
+  }, [examSearch, targetCareer, showAllCareers]);
+
+  const toggleFocusSubject = (area: string) => {
+    haptics.tapLight();
+    setFocusSubjects((prev) => {
+      if (prev.includes(area)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((item) => item !== area);
+      }
+      return [...prev, area];
+    });
+  };
 
   const dailyQuestionsQuota = Math.max(15, Math.round(dailyHoursGoal * 14));
 
@@ -157,6 +190,8 @@ export default function OnboardingScreen() {
     const finalName = fullName.trim() || 'Concurseiro(a)';
     const finalWarName =
       sanitizeWarName(warName).trim() || finalName.split(' ')[0];
+    const cleanFocus =
+      focusSubjects.length > 0 ? focusSubjects : [FOCUS_AREA_OPTIONS[0]];
 
     const profile: StudentProfile = {
       ...existingProfile,
@@ -165,8 +200,8 @@ export default function OnboardingScreen() {
       targetCareer,
       targetExamTitle: targetExamTitle.trim() || POPULAR_TARGETS[0].title,
       targetBanca,
-      weakSubject,
-      focusSubjects: [weakSubject],
+      weakSubject: cleanFocus[0],
+      focusSubjects: cleanFocus,
       dailyHoursGoal,
       guardianAnimalId: guardianId,
       createdAt: existingProfile.createdAt || new Date().toISOString(),
@@ -182,6 +217,9 @@ export default function OnboardingScreen() {
     );
     router.replace('/(tabs)');
   };
+
+  const careerLabel =
+    CAREER_OPTIONS.find((c) => c.id === targetCareer)?.label || 'Carreira';
 
   return (
     <AmbientCanvas>
@@ -275,7 +313,7 @@ export default function OnboardingScreen() {
                 Escolha da Carreira
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Carregamos os 20% do edital que respondem por 80% das questões históricas da sua carreira.
+                Selecione sua área principal para carregarmos editais e questões sob medida.
               </Text>
 
               <View style={styles.grid}>
@@ -287,6 +325,8 @@ export default function OnboardingScreen() {
                       active={selected}
                       onPress={() => {
                         setTargetCareer(career.id);
+                        setShowAllCareers(false);
+                        setExamSearch('');
                         const firstMatch = POPULAR_TARGETS.find(
                           (t) => t.career === career.id
                         );
@@ -325,12 +365,12 @@ export default function OnboardingScreen() {
                 Concurso & Rotina Real
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Defina seu edital principal, a banca examinadora e suas horas líquidas por dia.
+                Exibindo concursos de {showAllCareers ? 'todas as áreas' : careerLabel}. Você também pode importar seu próprio edital depois.
               </Text>
 
               <InputField
                 label="Filtrar concurso ou digitar personalizado"
-                placeholder="Buscar (ex: SEFAZ, PF, INSS, OAB)..."
+                placeholder="Buscar (ex: TJ-SP, TRT, PF, SEFAZ, INSS, OAB)..."
                 value={examSearch}
                 onChangeText={(txt) => {
                   setExamSearch(txt);
@@ -340,8 +380,32 @@ export default function OnboardingScreen() {
                 }}
               />
 
+              <View style={styles.filterHeaderRow}>
+                <Badge
+                  label={`${filteredTargets.length} editais disponíveis`}
+                  tone="brand"
+                />
+                <Pressable
+                  onPress={() => {
+                    haptics.tapLight();
+                    setShowAllCareers((v) => !v);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.toggleAllLink,
+                      { color: colors.accentPrimary },
+                    ]}
+                  >
+                    {showAllCareers
+                      ? `Filtrar só ${careerLabel}`
+                      : 'Ver todas as carreiras'}
+                  </Text>
+                </Pressable>
+              </View>
+
               <View style={styles.listGap}>
-                {filteredTargets.slice(0, 5).map((item) => {
+                {filteredTargets.map((item) => {
                   const isSelected = targetExamTitle === item.title;
                   return (
                     <Card
@@ -469,18 +533,19 @@ export default function OnboardingScreen() {
               </View>
 
               <Text style={[styles.blockTitle, { color: colors.textPrimary }]}>
-                Disciplina que exige mais blindagem
+                Disciplinas que exigem mais blindagem ({focusSubjects.length}{' '}
+                {focusSubjects.length === 1 ? 'selecionada' : 'selecionadas'})
+              </Text>
+              <Text style={[styles.focusHint, { color: colors.textMuted }]}>
+                Toque para selecionar uma ou mais matérias prioritárias no seu ciclo.
               </Text>
               <View style={styles.chipsRow}>
                 {FOCUS_AREA_OPTIONS.map((area) => {
-                  const active = weakSubject === area;
+                  const active = focusSubjects.includes(area);
                   return (
                     <Pressable
                       key={area}
-                      onPress={() => {
-                        haptics.tapLight();
-                        setWeakSubject(area);
-                      }}
+                      onPress={() => toggleFocusSubject(area)}
                       style={[
                         styles.chip,
                         {
@@ -493,6 +558,7 @@ export default function OnboardingScreen() {
                         },
                       ]}
                     >
+                      {active ? <Check size={12} color="#FFFFFF" /> : null}
                       <Text
                         style={[
                           styles.chipText,
@@ -516,97 +582,138 @@ export default function OnboardingScreen() {
                 Guardião Cognitivo
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Escolha o arquétipo de inteligência com bônus estatístico contra as pegadinhas da {targetBanca}.
+                Toque nos avatares abaixo para inspecionar cada arquétipo e escolher seu guardião contra a banca {targetBanca}.
               </Text>
 
+              {/* Faixa horizontal rápida de seleção com 7 Guardiões */}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.carousel}
+                contentContainerStyle={styles.avatarStrip}
               >
                 {GUARDIAN_ANIMALS.map((g) => {
                   const isSelected = guardianId === g.id;
                   const isRec = recommendedGuardianId === g.id;
                   return (
-                    <Card
+                    <Pressable
                       key={g.id}
-                      active={isSelected}
-                      onPress={() => setGuardianId(g.id)}
-                      style={styles.guardianCard}
+                      onPress={() => {
+                        haptics.tapLight();
+                        setGuardianId(g.id);
+                      }}
+                      style={[
+                        styles.avatarPill,
+                        {
+                          backgroundColor: isSelected
+                            ? colors.accentPrimarySoft
+                            : colors.bgSurface,
+                          borderColor: isSelected
+                            ? colors.accentPrimary
+                            : colors.borderStrong,
+                        },
+                      ]}
                     >
-                      {/* Banner temático idêntico ao StudentProfileModal.tsx do Argus Web */}
-                      <LinearGradient
-                        colors={GUARDIAN_GRADIENTS[g.id]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.guardianBanner}
-                      >
-                        <Image source={g.image} style={styles.guardianImg} />
-                        <View style={styles.flex1}>
-                          <View style={styles.badgeRow}>
-                            <Badge label={g.archetype} tone="onDark" />
-                            {isRec ? (
-                              <Badge label="Recomendado" tone="green" />
-                            ) : null}
-                          </View>
-                          <Text style={styles.guardianName}>
-                            {g.emoji} {g.name}
-                          </Text>
-                          <Text style={styles.guardianSub}>{g.superpower}</Text>
-                        </View>
-                      </LinearGradient>
-
+                      <Image source={g.image} style={styles.stripImg} />
                       <Text
                         style={[
-                          styles.guardianQuote,
-                          { color: colors.textSecondary },
+                          styles.stripName,
+                          {
+                            color: isSelected
+                              ? colors.accentPrimary
+                              : colors.textPrimary,
+                          },
                         ]}
+                        numberOfLines={1}
                       >
-                        {g.motto}
+                        {g.name.split(' ')[0]}
                       </Text>
-
-                      <View style={styles.statsBox}>
-                        <StatBar
-                          label="Foco"
-                          value={g.stats.foco}
-                          color={g.accentColor}
-                        />
-                        <StatBar
-                          label="Velocidade"
-                          value={g.stats.velocidade}
-                          color={colors.accentPrimary}
-                        />
-                        <StatBar
-                          label="Resiliência"
-                          value={g.stats.resiliencia}
-                          color={colors.accentGreen}
-                        />
-                        <StatBar
-                          label="Estratégia"
-                          value={g.stats.estrategia}
-                          color={colors.accentIndigo}
-                        />
-                      </View>
-
-                      <View
-                        style={[
-                          styles.bonusBox,
-                          { backgroundColor: colors.accentIndigoSoft },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.bonusText,
-                            { color: colors.accentIndigo },
-                          ]}
-                        >
-                          {g.bonus}
-                        </Text>
-                      </View>
-                    </Card>
+                      {isRec ? (
+                        <View style={styles.recDot}>
+                          <Text style={styles.recDotText}>IDEAL</Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
                   );
                 })}
               </ScrollView>
+
+              {/* Palco Hero em Grande Destaque para o Guardião Selecionado */}
+              <Card hero variant="passport" style={styles.heroGuardianCard}>
+                <LinearGradient
+                  colors={GUARDIAN_GRADIENTS[selectedGuardian.id]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.heroPortraitStage}
+                >
+                  <View style={styles.heroBadgeTop}>
+                    <Badge
+                      label={selectedGuardian.archetype}
+                      tone="onDark"
+                      hasDot
+                    />
+                    {recommendedGuardianId === selectedGuardian.id ? (
+                      <Badge
+                        label={`Recomendado • ${targetBanca}`}
+                        tone="green"
+                      />
+                    ) : null}
+                  </View>
+
+                  <View style={styles.heroPortraitFrame}>
+                    <Image
+                      source={selectedGuardian.image}
+                      style={styles.heroPortraitImg}
+                      resizeMode="cover"
+                    />
+                  </View>
+
+                  <Text style={styles.heroGuardianTitle}>
+                    {selectedGuardian.emoji} {selectedGuardian.name}
+                  </Text>
+                  <Text style={styles.heroGuardianSuper}>
+                    {selectedGuardian.superpower}
+                  </Text>
+                </LinearGradient>
+
+                <Text
+                  style={[
+                    styles.guardianQuote,
+                    { color: '#E2E8F0', textAlign: 'center' },
+                  ]}
+                >
+                  "{selectedGuardian.motto}"
+                </Text>
+
+                <View style={styles.statsBox}>
+                  <StatBar
+                    label="Foco"
+                    value={selectedGuardian.stats.foco}
+                    color={selectedGuardian.accentColor}
+                  />
+                  <StatBar
+                    label="Velocidade"
+                    value={selectedGuardian.stats.velocidade}
+                    color="#38BDF8"
+                  />
+                  <StatBar
+                    label="Resiliência"
+                    value={selectedGuardian.stats.resiliencia}
+                    color="#34D399"
+                  />
+                  <StatBar
+                    label="Estratégia"
+                    value={selectedGuardian.stats.estrategia}
+                    color="#818CF8"
+                  />
+                </View>
+
+                <View style={styles.verdictNote}>
+                  <ShieldCheck size={18} color="#34D399" />
+                  <Text style={styles.verdictText}>
+                    {selectedGuardian.bonus}
+                  </Text>
+                </View>
+              </Card>
             </View>
           )}
 
@@ -619,7 +726,6 @@ export default function OnboardingScreen() {
                 Seu ecossistema foi calibrado para {targetExamTitle}.
               </Text>
 
-              {/* Dark Island (passport-card / preserve-dark) idêntica ao Argus Web */}
               <Card
                 hero
                 variant="passport"
@@ -667,9 +773,9 @@ export default function OnboardingScreen() {
                     </Text>
                   </View>
                   <View style={styles.passportMetric}>
-                    <Text style={styles.metricLabel}>Blindagem #1</Text>
-                    <Text style={styles.metricValue} numberOfLines={1}>
-                      {weakSubject}
+                    <Text style={styles.metricLabel}>Blindagem Ativa</Text>
+                    <Text style={styles.metricValue} numberOfLines={2}>
+                      {focusSubjects.join(', ')}
                     </Text>
                   </View>
                 </View>
@@ -764,6 +870,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: fontSize.xs,
   },
+  filterHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  toggleAllLink: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.xs,
+    fontWeight: '800',
+  },
   listGap: { gap: 10 },
   examOption: { padding: 14 },
   examHeader: {
@@ -789,6 +906,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 6,
   },
+  focusHint: {
+    fontFamily: fonts.regular,
+    fontSize: fontSize.xs,
+    marginTop: -6,
+  },
   chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -808,45 +930,87 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: '700',
   },
-  carousel: {
-    gap: 14,
-    paddingRight: 16,
+  avatarStrip: {
+    gap: 10,
+    paddingVertical: 2,
   },
-  guardianCard: {
-    width: 306,
-    gap: 12,
-    padding: 14,
-  },
-  guardianBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: radius.md,
-  },
-  guardianImg: {
-    width: 60,
-    height: 60,
-    borderRadius: 14,
+  avatarPill: {
+    width: 82,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: radius.lg,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    alignItems: 'center',
+    gap: 5,
+    position: 'relative',
   },
-  badgeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 4,
+  stripImg: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
   },
-  guardianName: {
+  stripName: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  recDot: {
+    position: 'absolute',
+    top: -4,
+    right: -2,
+    backgroundColor: '#059669',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 6,
+  },
+  recDotText: {
     fontFamily: fonts.extrabold,
     color: '#FFFFFF',
-    fontSize: fontSize.md,
+    fontSize: 8,
     fontWeight: '800',
   },
-  guardianSub: {
-    fontFamily: fonts.medium,
-    color: '#E2E8F0',
-    fontSize: 11,
+  heroGuardianCard: {
+    gap: 14,
+  },
+  heroPortraitStage: {
+    borderRadius: radius.lg,
+    padding: 16,
+    alignItems: 'center',
+    gap: 10,
+  },
+  heroBadgeTop: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  heroPortraitFrame: {
+    width: 196,
+    height: 196,
+    borderRadius: 32,
+    borderWidth: 2.5,
+    borderColor: 'rgba(255, 255, 255, 0.55)',
+    overflow: 'hidden',
+    backgroundColor: 'rgba(2, 6, 23, 0.4)',
+    marginVertical: 4,
+  },
+  heroPortraitImg: {
+    width: '100%',
+    height: '100%',
+  },
+  heroGuardianTitle: {
+    fontFamily: fonts.extrabold,
+    color: '#FFFFFF',
+    fontSize: fontSize.xxl,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  heroGuardianSuper: {
+    fontFamily: fonts.semibold,
+    color: '#E0F2FE',
+    fontSize: fontSize.xs,
+    textAlign: 'center',
   },
   guardianQuote: {
     fontFamily: fonts.medium,
@@ -854,15 +1018,6 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   statsBox: { gap: 8 },
-  bonusBox: {
-    padding: 10,
-    borderRadius: radius.md,
-  },
-  bonusText: {
-    fontFamily: fonts.bold,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-  },
   passportCard: { gap: 16 },
   passportHeader: {
     flexDirection: 'row',

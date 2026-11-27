@@ -9,21 +9,28 @@ import {
 } from '@/lib/data/initialData';
 import { INITIAL_MISTAKES } from '@/lib/data/mockExams';
 import { calculateNextReview, type SM2Quality } from '@/lib/sm2';
-import { generateUuidV4 } from '@/lib/uuid';
+import {
+  computeTopicStatus,
+  findMatchingTopicIds,
+  normalizeMasteryKey,
+  type TopicMasteryRecord,
+} from '@/lib/topicMastery';
 import type {
   CopilotMessage,
   DailyMission,
   DiscursiveSubmission,
   ErrorType,
   ExamNotice,
-  ExamTopic,
   Flashcard,
   MistakeEntry,
   MockExamResult,
   Question,
   SmartSubjectSummary,
+  StudyCycleMethod,
   UserMetrics,
 } from '@/lib/types';
+import { generateUuidV4 } from '@/lib/uuid';
+import { setHapticsEnabledFlag } from '@/services/haptics';
 
 interface StudyState {
   activeExam: ExamNotice;
@@ -31,7 +38,16 @@ interface StudyState {
   setActiveExam: (exam: ExamNotice) => void;
   selectExamByTitleOrId: (titleOrId: string, banca?: string) => void;
   addCustomExam: (exam: ExamNotice) => void;
-  cycleTopicStatus: (subjectId: string, topicId: string) => void;
+
+  topicStats: Record<string, TopicMasteryRecord>;
+  recordTopicAttempt: (
+    subjectName: string,
+    topicName: string,
+    isCorrect: boolean
+  ) => void;
+
+  studyCycleMethod: StudyCycleMethod;
+  setStudyCycleMethod: (method: StudyCycleMethod) => void;
 
   mistakes: MistakeEntry[];
   addMistake: (entry: MistakeEntry) => void;
@@ -84,6 +100,9 @@ interface StudyState {
   dailyReminderHour: number;
   setDailyReminder: (enabled: boolean, hour?: number) => void;
 
+  hapticsEnabled: boolean;
+  setHapticsEnabled: (enabled: boolean) => void;
+
   biometricLockEnabled: boolean;
   setBiometricLock: (enabled: boolean) => void;
 
@@ -91,12 +110,28 @@ interface StudyState {
   setLastCloudSyncAt: (iso: string) => void;
 }
 
-const TOPIC_STATUS_ORDER: ExamTopic['status'][] = [
-  'Não Estudado',
-  'Ponto Cego',
-  'Instável',
-  'Dominado',
-];
+function applyMasteryToExam(
+  exam: ExamNotice,
+  topicStats: Record<string, TopicMasteryRecord>
+): ExamNotice {
+  return {
+    ...exam,
+    subjects: exam.subjects.map((sub) => ({
+      ...sub,
+      topics: sub.topics.map((top) => {
+        const key = normalizeMasteryKey(sub.name, top.name);
+        const rec = topicStats[key];
+        if (!rec) return top;
+        const computed = computeTopicStatus(rec);
+        return {
+          ...top,
+          status: computed.status,
+          accuracyRate: computed.accuracyRate,
+        };
+      }),
+    })),
+  };
+}
 
 export const useStudyStore = create<StudyState>()(
   persist(
@@ -104,7 +139,10 @@ export const useStudyStore = create<StudyState>()(
       activeExam: INITIAL_EXAMS[0],
       customExams: [],
 
-      setActiveExam: (exam) => set({ activeExam: exam }),
+      setActiveExam: (exam) =>
+        set((state) => ({
+          activeExam: applyMasteryToExam(exam, state.topicStats || {}),
+        })),
 
       selectExamByTitleOrId: (titleOrId, banca) =>
         set((state) => {
@@ -117,7 +155,9 @@ export const useStudyStore = create<StudyState>()(
               lower.includes(e.institution.toLowerCase())
           );
           if (matched) {
-            return { activeExam: matched };
+            return {
+              activeExam: applyMasteryToExam(matched, state.topicStats || {}),
+            };
           }
           return {
             activeExam: {
@@ -130,30 +170,68 @@ export const useStudyStore = create<StudyState>()(
         }),
 
       addCustomExam: (exam) =>
-        set((state) => ({
-          customExams: [exam, ...state.customExams],
-          activeExam: exam,
-        })),
+        set((state) => {
+          const synced = applyMasteryToExam(exam, state.topicStats || {});
+          return {
+            customExams: [synced, ...state.customExams],
+            activeExam: synced,
+          };
+        }),
 
-      cycleTopicStatus: (subjectId, topicId) =>
-        set((state) => ({
-          activeExam: {
-            ...state.activeExam,
-            subjects: state.activeExam.subjects.map((sub) => {
-              if (sub.id !== subjectId) return sub;
-              return {
-                ...sub,
-                topics: sub.topics.map((top) => {
-                  if (top.id !== topicId) return top;
-                  const idx = TOPIC_STATUS_ORDER.indexOf(top.status);
-                  const nextStatus =
-                    TOPIC_STATUS_ORDER[(idx + 1) % TOPIC_STATUS_ORDER.length];
-                  return { ...top, status: nextStatus };
-                }),
-              };
-            }),
-          },
-        })),
+      topicStats: {},
+
+      recordTopicAttempt: (subjectName, topicName, isCorrect) =>
+        set((state) => {
+          const nextStats: Record<string, TopicMasteryRecord> = {
+            ...(state.topicStats || {}),
+          };
+          const directKey = normalizeMasteryKey(subjectName, topicName);
+          const now = new Date().toISOString();
+
+          const updateBucket = (key: string) => {
+            const prev = nextStats[key] || {
+              attempts: 0,
+              correct: 0,
+              recentResults: [],
+              lastAnsweredAt: now,
+            };
+            nextStats[key] = {
+              attempts: prev.attempts + 1,
+              correct: prev.correct + (isCorrect ? 1 : 0),
+              recentResults: [...prev.recentResults, isCorrect].slice(-8),
+              lastAnsweredAt: now,
+            };
+          };
+
+          updateBucket(directKey);
+
+          // Espelha no(s) tópico(s) compatíveis do Edital ativo para o algoritmo recalcular o status automaticamente
+          const matchedNodes = findMatchingTopicIds(
+            state.activeExam,
+            subjectName,
+            topicName
+          );
+          for (const m of matchedNodes) {
+            const subj = state.activeExam.subjects.find(
+              (s) => s.id === m.subjectId
+            );
+            const top = subj?.topics.find((t) => t.id === m.topicId);
+            if (subj && top) {
+              const editalKey = normalizeMasteryKey(subj.name, top.name);
+              if (editalKey !== directKey) {
+                updateBucket(editalKey);
+              }
+            }
+          }
+
+          return {
+            topicStats: nextStats,
+            activeExam: applyMasteryToExam(state.activeExam, nextStats),
+          };
+        }),
+
+      studyCycleMethod: 'ciclo_meirelles',
+      setStudyCycleMethod: (method) => set({ studyCycleMethod: method }),
 
       mistakes: INITIAL_MISTAKES,
 
@@ -319,7 +397,10 @@ export const useStudyStore = create<StudyState>()(
             totalAnswered > 0
               ? Math.round((totalCorrect / totalAnswered) * 100)
               : state.metrics.globalAccuracy;
-          const spentMin = Math.max(1, Math.round(result.timeSpentSeconds / 60));
+          const spentMin = Math.max(
+            1,
+            Math.round(result.timeSpentSeconds / 60)
+          );
 
           return {
             mockExamHistory: [result, ...state.mockExamHistory].slice(0, 20),
@@ -416,6 +497,12 @@ export const useStudyStore = create<StudyState>()(
             typeof hour === 'number' ? hour : state.dailyReminderHour,
         })),
 
+      hapticsEnabled: false,
+      setHapticsEnabled: (enabled) => {
+        setHapticsEnabledFlag(enabled);
+        set({ hapticsEnabled: enabled });
+      },
+
       biometricLockEnabled: false,
       setBiometricLock: (enabled) => set({ biometricLockEnabled: enabled }),
 
@@ -425,6 +512,9 @@ export const useStudyStore = create<StudyState>()(
     {
       name: 'argus-mobile-study-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      onRehydrateStorage: () => (state) => {
+        setHapticsEnabledFlag(Boolean(state?.hapticsEnabled));
+      },
     }
   )
 );

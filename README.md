@@ -1,28 +1,23 @@
-# Argus AI — Mobile App (`Argus-Mobile`)
+# Argus — Mobile App (`Argus-Mobile`)
 
-Aplicativo mobile nativo e independente do **Argus AI** construído com **React Native + Expo (SDK 58) + Expo Router + TypeScript**, conectado às APIs de produção em `https://argus-edu.vercel.app` e 100% alinhado ao Design System e ecossistema pedagógico do Argus Web.
+Aplicativo mobile nativo e independente do **Argus — Acelerador Cognitivo**, construído com **React Native + Expo (SDK 54) + Expo Router + TypeScript**, conectado às APIs de produção em `https://argus-edu.vercel.app` e alinhado ao ecossistema pedagógico do Argus Web.
 
 ## Ecossistema & Módulos Inclusos
 
-- **Design System Dual-Theme (Paridade Argus Web)**: Abertura em **Claro Editorial (`#F8FAFC` / `#FFFFFF`)** com alternância instantânea para **Escuro Obsidian (`#080C14` / `#131E35`)**, tipografia **Plus Jakarta Sans**, paleta Royal Blue / Indigo / Cyan / Pedagogical Emerald, **Dark Islands** no Passaporte Cognitivo e **Floating Dock Navigation**.
-- **Autenticação & Segurança**: Login por E-mail/Senha, Cadastro com validação LGPD / ECA Digital (`birthDate`), Google OAuth (`argus-app://auth/callback`), Modo Visitante, armazenamento seguro do Bearer Token via `expo-secure-store` (Keychain/Keystore), revalidação automática de assinatura via `GET /api/auth/session` ao retornar ao primeiro plano e **Bloqueio por Biometria** (`expo-local-authentication`).
-- **Onboarding em 5 Etapas**: Identidade/Codinome sanitizado → Carreira e Concurso-Alvo → Calibragem de Horas e Disciplina Crítica → Escolha dos 7 Animais Guardiões → Resumo do Passaporte Cognitivo.
+- **Identidade & Design System Dual-Theme**: Abertura em **Claro Editorial (`#F8FAFC` / `#FFFFFF`)** com alternância instantânea para **Escuro Obsidian (`#080C14` / `#131E35`)**, logotipo geométrico minimalista (`A` + íris de foco), tipografia **Plus Jakarta Sans** e paleta Royal Blue / Indigo / Cyan / Emerald.
+- **Autenticação & Segurança**: Login por E-mail/Senha (com revelação de senha), Cadastro com validação LGPD / ECA Digital (`birthDate`), Google OAuth (`argus-app://auth/callback`), Modo Visitante, armazenamento seguro do Bearer Token via `expo-secure-store`, revalidação automática de assinatura via `GET /api/auth/session` e **Bloqueio por Biometria** (`expo-local-authentication`). Feedback tátil desativado por padrão e configurável no Perfil.
+- **Onboarding em 5 Etapas**: Identidade/Codinome → Carreira (24 editais-alvo em Fiscal, Tribunais, Policial, Jurídica, Controle e Administrativa) → Carga Horária & Blindagem Multi-Disciplina → Estúdio de Seleção dos 7 Guardiões Cognitivos → Passaporte Cognitivo.
 - **Pilar Praticar**:
-  - **Simulador Tático de Questões (`/simulator`)**: Lotes por banca (Cebraspe, FGV, FCC, Vunesp, Cesgranrio), **Tesoura de Eliminação** de alternativas, **Zoom de Fonte**, **Leitura em Áudio** (`expo-speech`), filtro de disciplinas e **Diagnóstico Cognitivo com IA** (`/api/diagnosis`).
-  - **Provas Oficiais & Simulado Cronometrado (`/mock-exam`)**: Cadernos oficiais comentados + gerador de Sprint Tático, cronômetro regressivo, Folha Oficial de Respostas, botão *Deixar em Branco*, motor oficial **Cebraspe (1 errada anula 1 certa)** e Múltipla Escolha Ponderada, ranking simulado e exportação em lote de erros para o SM-2.
-  - **Memorização SM-2 (`/flashcards`)**: Baralho offline-first com animação 3D Flip (`rotateY`), gestos de swipe (`PanResponder`) com carimbos visuais e feedback tátil (`expo-haptics`).
-  - **Caderno de Erros & Modo Revanche (`/mistakes`)**: Registro automático de pontos cegos, anotações pessoais e bateria de superação.
-  - **Estúdio de Redação & Peças (`/discursive`)**: Propostas oficiais por banca com avaliação analítica por quesitos, linha a linha e nota 0–100 via `/api/discursive`.
+  - **Simulador Tático de Questões (`/simulator`)**: Lotes por banca (Cebraspe, FGV, FCC, Vunesp, Cesgranrio), **Tesoura de Eliminação**, **Zoom de Fonte**, filtro por disciplina e **Diagnóstico Cognitivo com IA** (`/api/diagnosis`).
+  - **Simulados Cronometrados (`/mock-exam`)**: Banco ao vivo no servidor + 9 recortes temáticos auditados no estilo das bancas + Sprint Tático, Folha de Respostas, *Deixar em Branco*, motor **Cebraspe (1 errada anula 1 certa)** e exportação de erros para Flashcards SM-2.
+  - **Memorização SM-2 (`/flashcards`)**: Baralho offline-first alinhado ao edital em foco (`Meu Edital` vs `Todos`), rotação 3D Flip (`rotateY`) e swipe tátil (`Errei` / `Bom`).
+  - **Caderno de Erros & Modo Revanche (`/mistakes`)**: Registro de pontos cegos, anotações pessoais e bateria de superação.
+  - **Estúdio de Redação & Peças (`/discursive`)**: Propostas com avaliação analítica e nota 0–100 via `/api/discursive`.
 - **Pilar Estudar (`/(tabs)/study` & `/summaries`)**:
-  - **Edital Verticalizado** com parser por IA (`/api/edital`) e ciclo de domínio por tópico.
-  - **Plano Diário (Ciclo Meirelles)** calibrado para a carga horária e ponto fraco do aluno.
-  - **Resumos Direto ao Ponto 80/20** com estudo em áudio (`expo-speech`), mnemônicos, alertas de banca, conversão em Flashcard e síntese personalizada com IA.
-  - **Vade Mecum Tático & Caça-Pegadinhas** com busca instantânea, notas de armadilhas e leitura em áudio.
-- **Inteligência, Psicometria & Gamificação**:
-  - **Mentor IA / Copiloto (`/(tabs)/copilot`)**: Chat contextualizado com o Passaporte Cognitivo e Edital em Foco (`/api/copilot`).
-  - **Engenharia Reversa de Bancas (`/psychometrics`)**: Raio-X psicométrico de Cebraspe, FGV, FCC e Vunesp + catálogo dos 8 arquétipos clássicos de distratores.
-  - **Conquistas & Patente XP (`/achievements`)**: Sistema de progressão de nível e medalhas (`Bronze`, `Prata`, `Ouro`, `Diamante`) calculadas em tempo real.
-  - **Radar de Concursos (`/radar`)**, **Desempenho (`/analytics`)**, **Suporte (`/support`)**, **Checkout Externo Seguro (`/upgrade`)** e **Sincronização Cloud/Offline** (`@supabase/supabase-js`).
+  - **Edital Principal & Verticalizado**: Troca de Edital Principal, upload de PDF/TXT via `expo-document-picker` no modal `"Analisar Novo Edital com IA"` (`/api/edital`) e **Motor Algorítmico de Domínio** (`computeTopicStatus`) que calcula `Não Estudado`, `Ponto Cego`, `Instável` e `Dominado` automaticamente com base nos acertos reais.
+  - **Plano Semanal de 7 Dias**: Escolha livre de metodologia (**Ciclo Meirelles**, **Pareto 80/20**, **Blocos Fixos** ou **Reta Final**) cobrindo todos os 7 dias da semana (`Seg` a `Dom`).
+  - **Resumos 80/20 & Vade Mecum Tático**: Filtrados pelo edital ativo, com conversão para Flashcards e **Áudio Neural ElevenLabs** (`/api/tts`) exclusivo para planos **PRO / Elite / Admin**.
+- **Inteligência & Gamificação**: **Tutor Cognitivo Argus (`/(tabs)/copilot`)**, **Engenharia Reversa de Bancas (`/psychometrics`)**, **Conquistas & Patente XP (`/achievements`)**, **Radar (`/radar`)**, **Desempenho (`/analytics`)**, **Suporte (`/support`)** e **Planos (`/upgrade`)**.
 
 ## Scripts Principais
 
@@ -36,7 +31,7 @@ npx expo start
 # Verificar tipagem TypeScript
 npm run typecheck
 
-# Rodar suíte de testes automatizados (SM-2, Cebraspe Scoring, Meirelles, XP, Gestos)
+# Rodar suíte de testes automatizados (SM-2, Topic Mastery, Ciclo 7 dias, Cebraspe, XP)
 npm test
 
 # Regerar ícones e splash PNG oficiais da marca (Windows)
@@ -45,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\generate-brand-asset
 
 ## Variáveis de Ambiente
 
-Copie `.env.example` para `.env.local` se desejar sobrescrever a URL base ou habilitar sincronização direta Supabase:
+Copie `.env.example` para `.env.local` se desejar sobrescrever a URL base ou habilitar Google OAuth / Supabase direto:
 
 ```env
 EXPO_PUBLIC_API_URL=https://argus-edu.vercel.app
@@ -53,11 +48,11 @@ EXPO_PUBLIC_SUPABASE_URL=
 EXPO_PUBLIC_SUPABASE_ANON_KEY=
 ```
 
-> Nunca inclua chaves privadas (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `ASAAS_API_KEY`) no app mobile.
+> Nunca inclua chaves privadas (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `ASAAS_API_KEY`) no app mobile.
 
 ## Build & Publicação (EAS)
 
-Perfis configurados em `eas.json` (`development`, `preview`, `production`) com Bundle ID `br.com.argus.app`, deep link `argus-app://auth/callback` e pipeline GitHub Actions em `.github/workflows/eas-build.yml`.
+Perfis configurados em `eas.json` (`development`, `preview`, `production`) com Bundle ID `br.com.argus.app` e deep link `argus-app://auth/callback`.
 
 ```powershell
 eas build --platform android --profile preview

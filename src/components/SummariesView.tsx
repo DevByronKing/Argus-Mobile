@@ -7,40 +7,67 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import {
   AlertTriangle,
   BookOpen,
+  Headphones,
   Layers,
+  Lock,
   Plus,
   Search,
   Sparkles,
-  Volume2,
-  VolumeX,
 } from 'lucide-react-native';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { INITIAL_MICRO_SUMMARIES } from '@/lib/data/summaries';
-import type { SmartSubjectSummary } from '@/lib/types';
+import type { ExamNotice, SmartSubjectSummary } from '@/lib/types';
 import { aiApi } from '@/services/api';
+import {
+  canUseNeuralAudio,
+  elevenLabsAudio,
+} from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
-import { speechService } from '@/services/speech';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
+function summaryMatchesExam(
+  item: SmartSubjectSummary,
+  exam: ExamNotice
+): boolean {
+  const haystack = `${item.subjectName} ${item.topicName} ${item.banca} ${(item.tags || []).join(' ')}`.toLowerCase();
+  if (exam.banca && haystack.includes(exam.banca.toLowerCase())) return true;
+  const subTerms = exam.subjects
+    .map((s) => s.name.toLowerCase())
+    .flatMap((n) => n.split(/[^a-z0-9áéíóúãõç]+/))
+    .filter((w) => w.length >= 4 && w !== 'direito');
+  return subTerms.some((t) => haystack.includes(t));
+}
+
 export function SummariesView() {
+  const router = useRouter();
   const { colors } = useAppTheme();
+  const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.studentProfile);
+  const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
+  const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
+
   const activeExam = useStudyStore((s) => s.activeExam);
   const customSummaries = useStudyStore((s) => s.customSummaries);
   const addCustomSummary = useStudyStore((s) => s.addCustomSummary);
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const recordArticleRead = useStudyStore((s) => s.recordArticleRead);
 
+  const [scope, setScope] = useState<'edital' | 'all'>('edital');
   const [query, setQuery] = useState('');
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
+  const [audioStatusMsg, setAudioStatusMsg] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
 
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -49,6 +76,12 @@ export function SummariesView() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
+  const neuralAudioUnlocked = canUseNeuralAudio(
+    subscriptionTier,
+    hasActivePlan,
+    Boolean(user?.isAdmin || user?.role === 'admin')
+  );
+
   const allSummaries = useMemo(
     () => [...customSummaries, ...INITIAL_MICRO_SUMMARIES],
     [customSummaries]
@@ -56,31 +89,43 @@ export function SummariesView() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return allSummaries;
-    return allSummaries.filter(
+    const byScope =
+      scope === 'edital'
+        ? allSummaries.filter((s) => summaryMatchesExam(s, activeExam))
+        : allSummaries;
+    const base = byScope.length > 0 ? byScope : allSummaries;
+    if (!q) return base;
+    return base.filter(
       (s) =>
         s.title.toLowerCase().includes(q) ||
         s.subjectName.toLowerCase().includes(q) ||
         s.topicName.toLowerCase().includes(q) ||
         s.banca.toLowerCase().includes(q)
     );
-  }, [allSummaries, query]);
+  }, [allSummaries, query, scope, activeExam]);
 
-  const handleToggleAudio = async (item: SmartSubjectSummary) => {
+  const handleNeuralAudio = async (item: SmartSubjectSummary) => {
     haptics.tapLight();
-    const script = `${item.title}. Conceito central: ${item.coreConcept || ''}. Pontos-chave: ${item.keyPoints.join('. ')}. Alerta de pegadinha: ${item.bancaTrapAlert}. ${item.mnemonic ? `Mnemônico: ${item.mnemonic}` : ''}`;
-    if (speakingId === item.id) {
-      await speechService.stop();
-      setSpeakingId(null);
+    if (!neuralAudioUnlocked) {
+      router.push('/upgrade');
       return;
     }
+
+    setAudioLoadingId(item.id);
+    setAudioStatusMsg(null);
     recordArticleRead();
-    const started = await speechService.speak(item.id, script, () =>
-      setSpeakingId(null)
-    );
-    if (started) {
-      setSpeakingId(item.id);
+    const script = `${item.title}. ${item.coreConcept || ''} Pontos-chave: ${item.keyPoints.join('. ')}. Alerta de pegadinha: ${item.bancaTrapAlert}.`;
+    const res = await elevenLabsAudio.requestNeuralSummaryAudio({
+      id: item.id,
+      text: script,
+    });
+    setAudioLoadingId(null);
+
+    if (res.requiresUpgrade) {
+      router.push('/upgrade');
+      return;
     }
+    setAudioStatusMsg({ id: item.id, text: res.message });
   };
 
   const handleConvertToFlashcard = (item: SmartSubjectSummary) => {
@@ -93,6 +138,7 @@ export function SummariesView() {
       front: `[Resumo 80/20 • ${item.banca}] ${item.title}`,
       back: `${item.coreConcept || ''}\n• ${item.keyPoints[0] || ''}\n⚠️ Pegadinha: ${item.bancaTrapAlert}`,
       nextReviewDate: new Date().toISOString().split('T')[0],
+      tags: item.tags,
     });
     setSavedIds((prev) => [...prev, item.id]);
   };
@@ -124,7 +170,7 @@ export function SummariesView() {
 
       const created: SmartSubjectSummary = {
         id: `sum-ai-${Date.now()}`,
-        subjectName: aiSubject.trim() || 'Síntese Tática IA',
+        subjectName: aiSubject.trim() || 'Síntese Tática',
         topicName: aiTopic.trim(),
         banca: activeExam.banca,
         title: `Resumo 80/20: ${aiTopic.trim()}`,
@@ -138,6 +184,7 @@ export function SummariesView() {
           lines[lines.length - 1] ||
           `Atenção redobrada às exceções literais cobradas pela banca ${activeExam.banca}.`,
         isCustomAiGenerated: true,
+        tags: [activeExam.banca],
       };
 
       addCustomSummary(created);
@@ -156,6 +203,44 @@ export function SummariesView() {
 
   return (
     <View style={styles.listGap}>
+      <View style={styles.scopeRow}>
+        {(
+          [
+            { id: 'edital', label: `Meu Edital (${activeExam.banca})` },
+            { id: 'all', label: `Todos (${allSummaries.length})` },
+          ] as const
+        ).map((tab) => {
+          const active = scope === tab.id;
+          return (
+            <Pressable
+              key={tab.id}
+              onPress={() => setScope(tab.id)}
+              style={[
+                styles.scopeChip,
+                {
+                  backgroundColor: active
+                    ? colors.accentPrimary
+                    : colors.bgSurface,
+                  borderColor: active
+                    ? colors.accentPrimary
+                    : colors.borderStrong,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.scopeChipText,
+                  { color: active ? '#FFFFFF' : colors.textSecondary },
+                ]}
+                numberOfLines={1}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <View style={styles.topActionsRow}>
         <View
           style={[
@@ -187,8 +272,8 @@ export function SummariesView() {
       </View>
 
       {filtered.map((item) => {
-        const isSpeaking = speakingId === item.id;
         const isSaved = savedIds.includes(item.id);
+        const isLoadingAudio = audioLoadingId === item.id;
 
         return (
           <Card key={item.id} elevated style={styles.summaryCard}>
@@ -262,18 +347,41 @@ export function SummariesView() {
               </View>
             ) : null}
 
+            {audioStatusMsg?.id === item.id ? (
+              <View
+                style={[
+                  styles.audioNoticeBox,
+                  { backgroundColor: colors.accentPrimarySoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.audioNoticeText,
+                    { color: colors.accentPrimary },
+                  ]}
+                >
+                  {audioStatusMsg.text}
+                </Text>
+              </View>
+            ) : null}
+
             <View style={styles.cardFooter}>
               <Button
-                title={isSpeaking ? 'Parar Áudio' : 'Ouvir em Áudio'}
+                title={
+                  neuralAudioUnlocked
+                    ? 'Áudio Neural (ElevenLabs)'
+                    : 'Áudio Neural • PRO / Elite'
+                }
                 variant="secondary"
                 compact
                 fullWidth={false}
-                onPress={() => handleToggleAudio(item)}
+                loading={isLoadingAudio}
+                onPress={() => handleNeuralAudio(item)}
                 icon={
-                  isSpeaking ? (
-                    <VolumeX size={15} color={colors.accentRed} />
+                  neuralAudioUnlocked ? (
+                    <Headphones size={15} color={colors.accentPrimary} />
                   ) : (
-                    <Volume2 size={15} color={colors.accentPrimary} />
+                    <Lock size={14} color={colors.accentAmber} />
                   )
                 }
               />
@@ -344,6 +452,23 @@ export function SummariesView() {
 
 const styles = StyleSheet.create({
   listGap: { gap: 12 },
+  scopeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  scopeChip: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  scopeChipText: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
   topActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -374,6 +499,7 @@ const styles = StyleSheet.create({
   summaryCard: { gap: 10 },
   rowBetween: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
@@ -435,6 +561,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: fontSize.xs,
     fontWeight: '700',
+    lineHeight: 17,
+  },
+  audioNoticeBox: {
+    padding: 10,
+    borderRadius: radius.md,
+  },
+  audioNoticeText: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.xs,
     lineHeight: 17,
   },
   cardFooter: {

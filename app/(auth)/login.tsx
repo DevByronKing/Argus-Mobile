@@ -137,22 +137,15 @@ export default function LoginScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <View style={styles.hero}>
-              <ArgusLogo size={62} showWordmark />
-              <Text style={[styles.headline, { color: colors.textPrimary }]}>
-                Pare de colecionar PDFs.{' '}
-                <Text style={{ color: colors.accentPrimary }}>
-                  Nós desarmamos a banca
-                </Text>{' '}
-                antes da prova.
-              </Text>
+              <ArgusLogo size={64} showWordmark subtitle="Acelerador Cognitivo" />
             </View>
 
             <Card elevated hero style={styles.card}>
               <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                Entrar no Copiloto Cognitivo
+                Entrar no Ecossistema Argus
               </Text>
               <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                Use a mesma conta do Argus Web para sincronizar seu plano e edital.
+                Inteligência artificial aplicada a estudos de alta performance para concursos públicos.
               </Text>
 
               {error ? (
@@ -176,6 +169,7 @@ export default function LoginScreen() {
                   label="E-mail"
                   placeholder="voce@email.com"
                   autoCapitalize="none"
+                  autoCorrect={false}
                   keyboardType="email-address"
                   value={email}
                   onChangeText={setEmail}
@@ -184,6 +178,8 @@ export default function LoginScreen() {
                 <InputField
                   label="Senha"
                   placeholder="Sua senha"
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   secureTextEntry
                   value={password}
                   onChangeText={setPassword}

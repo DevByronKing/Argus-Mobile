@@ -1,8 +1,14 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  Path,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
-
-const OFFICIAL_IRIS = require('../../assets/argus-iris-circle.webp');
 
 interface ArgusLogoProps {
   size?: number;
@@ -11,6 +17,10 @@ interface ArgusLogoProps {
   forceDark?: boolean;
 }
 
+/**
+ * Emblema geométrico oficial do Argus:
+ * Monólito angular formando o vértice "A" + íris/lente central de precisão em azul-royal e ciano.
+ */
 export function ArgusLogo({
   size = 64,
   showWordmark = false,
@@ -19,6 +29,7 @@ export function ArgusLogo({
 }: ArgusLogoProps) {
   const { colors, isDark } = useAppTheme();
   const darkSurface = forceDark || isDark;
+  const cornerRadius = Math.round(size * 0.28);
 
   return (
     <View style={styles.wrapper}>
@@ -28,23 +39,49 @@ export function ArgusLogo({
           {
             width: size,
             height: size,
-            borderRadius: size / 2,
+            borderRadius: cornerRadius,
             backgroundColor: '#0B1120',
             borderColor: darkSurface
-              ? 'rgba(56, 189, 248, 0.35)'
+              ? 'rgba(56, 189, 248, 0.38)'
               : 'rgba(37, 99, 235, 0.28)',
           },
         ]}
       >
-        <Image
-          source={OFFICIAL_IRIS}
-          style={{
-            width: size * 0.92,
-            height: size * 0.92,
-            borderRadius: (size * 0.92) / 2,
-          }}
-          resizeMode="contain"
-        />
+        <Svg width={size} height={size} viewBox="0 0 64 64">
+          <Defs>
+            <SvgLinearGradient id="argusMarkBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+              <Stop offset="0%" stopColor="#0F172A" />
+              <Stop offset="100%" stopColor="#070B16" />
+            </SvgLinearGradient>
+            <SvgLinearGradient id="argusApex" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+              <Stop offset="0%" stopColor="#38BDF8" />
+              <Stop offset="55%" stopColor="#2563EB" />
+              <Stop offset="100%" stopColor="#1D4ED8" />
+            </SvgLinearGradient>
+          </Defs>
+
+          <Rect x="2" y="2" width="60" height="60" rx="16" fill="url(#argusMarkBg)" />
+
+          {/* Anel externo de precisão */}
+          <Circle
+            cx="32"
+            cy="32"
+            r="22"
+            fill="none"
+            stroke="rgba(56, 189, 248, 0.20)"
+            strokeWidth="1.5"
+          />
+
+          {/* Vértice geométrico "A" */}
+          <Path
+            d="M32 13L49 49H41.8L32 27.6L22.2 49H15L32 13Z"
+            fill="url(#argusApex)"
+          />
+
+          {/* Travessa horizontal de precisão / íris central */}
+          <Circle cx="32" cy="39.5" r="4.2" fill="#22D3EE" />
+          <Circle cx="32" cy="39.5" r="1.8" fill="#0B1120" />
+        </Svg>
       </View>
 
       {showWordmark && (
@@ -55,20 +92,13 @@ export function ArgusLogo({
               { color: darkSurface ? '#FFFFFF' : colors.textPrimary },
             ]}
           >
-            Argus{' '}
-            <Text
-              style={{
-                color: darkSurface ? '#38BDF8' : '#2563EB',
-              }}
-            >
-              AI
-            </Text>
+            Argus
           </Text>
           {subtitle ? (
             <Text
               style={[
                 styles.subtitle,
-                { color: darkSurface ? '#94A3B8' : colors.textMuted },
+                { color: darkSurface ? '#93C5FD' : colors.accentPrimary },
               ]}
             >
               {subtitle}
@@ -89,14 +119,15 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     shadowColor: '#2563EB',
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    elevation: 6,
   },
   wordmarkBox: {
-    marginTop: 12,
+    marginTop: 10,
     alignItems: 'center',
     paddingHorizontal: 12,
   },
@@ -104,13 +135,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: fontSize.xxl,
     fontWeight: '800',
-    letterSpacing: -0.7,
+    letterSpacing: -0.8,
   },
   subtitle: {
-    marginTop: 4,
-    fontFamily: fonts.medium,
+    marginTop: 2,
+    fontFamily: fonts.bold,
     fontSize: fontSize.sm,
+    fontWeight: '700',
     textAlign: 'center',
-    lineHeight: 19,
+    letterSpacing: 0.2,
   },
 });

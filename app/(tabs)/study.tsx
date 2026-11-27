@@ -8,17 +8,24 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertCircle,
+  Brain,
+  Check,
   CheckCircle2,
+  Crosshair,
   FileText,
+  Headphones,
   Layers,
+  Lock,
   Plus,
   Search,
   Sparkles,
-  Volume2,
-  VolumeX,
+  Target,
+  Upload,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { ArgusTopBar } from '@/components/ArgusTopBar';
@@ -27,15 +34,22 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
+import { INITIAL_EXAMS, INITIAL_VADE_MECUM, TRAP_CHALLENGES } from '@/lib/data/initialData';
 import {
-  INITIAL_VADE_MECUM,
-  TRAP_CHALLENGES,
-} from '@/lib/data/initialData';
-import { generateDynamicSchedule } from '@/lib/studyCycle';
+  STUDY_CYCLE_METHODS,
+  generateDynamicSchedule,
+} from '@/lib/studyCycle';
+import {
+  computeTopicStatus,
+  normalizeMasteryKey,
+} from '@/lib/topicMastery';
 import type { ExamTopic, VadeMecumArticle } from '@/lib/types';
 import { editalApi } from '@/services/api';
+import {
+  canUseNeuralAudio,
+  elevenLabsAudio,
+} from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
-import { speechService } from '@/services/speech';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
@@ -53,38 +67,86 @@ const STATUS_TONE: Record<
 };
 
 export default function StudyTab() {
+  const router = useRouter();
   const { colors } = useAppTheme();
+  const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.studentProfile);
+  const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
+  const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
+
   const activeExam = useStudyStore((s) => s.activeExam);
-  const cycleTopicStatus = useStudyStore((s) => s.cycleTopicStatus);
+  const customExams = useStudyStore((s) => s.customExams);
+  const setActiveExam = useStudyStore((s) => s.setActiveExam);
   const addCustomExam = useStudyStore((s) => s.addCustomExam);
+  const topicStats = useStudyStore((s) => s.topicStats || {});
+  const studyCycleMethod = useStudyStore(
+    (s) => s.studyCycleMethod || 'ciclo_meirelles'
+  );
+  const setStudyCycleMethod = useStudyStore((s) => s.setStudyCycleMethod);
   const completedBlockIds = useStudyStore((s) => s.completedBlockIds);
   const toggleScheduleBlock = useStudyStore((s) => s.toggleScheduleBlock);
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const recordArticleRead = useStudyStore((s) => s.recordArticleRead);
 
   const [segment, setSegment] = useState<StudySegment>('edital');
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(-1); // -1 = semana inteira (7d)
   const [lawSearch, setLawSearch] = useState('');
   const [trapIndex, setTrapIndex] = useState(0);
   const [trapRevealed, setTrapRevealed] = useState(false);
-  const [speakingLawId, setSpeakingLawId] = useState<string | null>(null);
+  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
+  const [audioStatusMsg, setAudioStatusMsg] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
   const [savedLawIds, setSavedLawIds] = useState<string[]>([]);
 
   const [editalModalOpen, setEditalModalOpen] = useState(false);
+  const [pickerModalOpen, setPickerModalOpen] = useState(false);
+  const [inspectTopic, setInspectTopic] = useState<{
+    subjectName: string;
+    topic: ExamTopic;
+  } | null>(null);
+
   const [newExamTitle, setNewExamTitle] = useState('');
-  const [newExamBanca, setNewExamBanca] = useState('FGV');
+  const [newExamBanca, setNewExamBanca] = useState(activeExam.banca || 'FGV');
   const [newExamText, setNewExamText] = useState('');
+  const [attachedFileMeta, setAttachedFileMeta] = useState<{
+    name: string;
+    sizeLabel: string;
+  } | null>(null);
   const [parsingEdital, setParsingEdital] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
+
+  const neuralAudioUnlocked = canUseNeuralAudio(
+    subscriptionTier,
+    hasActivePlan,
+    Boolean(user?.isAdmin || user?.role === 'admin')
+  );
+
+  const focusSubjectsInput =
+    profile.focusSubjects && profile.focusSubjects.length > 0
+      ? profile.focusSubjects
+      : profile.weakSubject;
 
   const schedule = useMemo(
     () =>
       generateDynamicSchedule(
         activeExam,
         profile.dailyHoursGoal,
-        profile.weakSubject
+        focusSubjectsInput,
+        studyCycleMethod
       ),
-    [activeExam, profile.dailyHoursGoal, profile.weakSubject]
+    [activeExam, profile.dailyHoursGoal, focusSubjectsInput, studyCycleMethod]
+  );
+
+  const visibleSchedule = useMemo(() => {
+    if (selectedDayIdx < 0) return schedule;
+    return schedule[selectedDayIdx] ? [schedule[selectedDayIdx]] : schedule;
+  }, [schedule, selectedDayIdx]);
+
+  const allSelectableExams = useMemo(
+    () => [...customExams, ...INITIAL_EXAMS],
+    [customExams]
   );
 
   const filteredLaws = useMemo(() => {
@@ -101,19 +163,95 @@ export default function StudyTab() {
 
   const currentTrap = TRAP_CHALLENGES[trapIndex % TRAP_CHALLENGES.length];
 
-  const handleToggleLawSpeech = async (art: VadeMecumArticle) => {
-    haptics.tapLight();
-    if (speakingLawId === art.id) {
-      await speechService.stop();
-      setSpeakingLawId(null);
+  const handleAttachDocument = async () => {
+    setParseError(null);
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'text/plain'],
+        copyToCacheDirectory: true,
+      });
+      if (res.canceled || !res.assets || res.assets.length === 0) return;
+      const asset = res.assets[0];
+      const kb = asset.size ? `${Math.max(1, Math.round(asset.size / 1024))} KB` : 'Arquivo anexado';
+      setAttachedFileMeta({ name: asset.name, sizeLabel: kb });
+
+      if (!newExamTitle.trim()) {
+        setNewExamTitle(
+          asset.name.replace(/\.(pdf|txt)$/i, '').replace(/[_-]+/g, ' ')
+        );
+      }
+
+      if (
+        asset.name.toLowerCase().endsWith('.txt') ||
+        asset.mimeType === 'text/plain'
+      ) {
+        try {
+          const textContent = await fetch(asset.uri).then((r) => r.text());
+          if (textContent) {
+            setNewExamText(textContent.slice(0, 12000));
+          }
+        } catch {}
+      }
+    } catch {
+      setParseError('Não foi possível selecionar o arquivo no dispositivo.');
+    }
+  };
+
+  const handleParseEdital = async () => {
+    if (!newExamTitle.trim()) {
+      setParseError('Informe o nome do concurso ou anexe o arquivo do edital.');
       return;
     }
+    setParsingEdital(true);
+    setParseError(null);
+    try {
+      const parsed = await editalApi.parseEdital({
+        examTitle: newExamTitle.trim(),
+        role: 'Cargo Alvo',
+        banca: newExamBanca.trim() || 'FGV',
+        editalText:
+          newExamText.trim() ||
+          (attachedFileMeta
+            ? `Arquivo de edital anexado: ${attachedFileMeta.name}`
+            : ''),
+      });
+      addCustomExam({
+        ...parsed,
+        pdfFileName: attachedFileMeta?.name || parsed.pdfFileName,
+      });
+      haptics.notifySuccess();
+      setEditalModalOpen(false);
+      setNewExamTitle('');
+      setNewExamText('');
+      setAttachedFileMeta(null);
+    } catch (err: any) {
+      setParseError(err?.message || 'Erro ao verticalizar edital.');
+    } finally {
+      setParsingEdital(false);
+    }
+  };
+
+  const handleNeuralLawAudio = async (art: VadeMecumArticle) => {
+    haptics.tapLight();
+    if (!neuralAudioUnlocked) {
+      router.push('/upgrade');
+      return;
+    }
+    setAudioLoadingId(art.id);
+    setAudioStatusMsg(null);
     recordArticleRead();
     const script = `${art.diploma}, ${art.numberStr}. ${art.title}. ${art.text}. Atenção à pegadinha: ${art.bancaTrapNote}`;
-    const ok = await speechService.speak(art.id, script, () =>
-      setSpeakingLawId(null)
-    );
-    if (ok) setSpeakingLawId(art.id);
+    const res = await elevenLabsAudio.requestNeuralSummaryAudio({
+      id: art.id,
+      text: script,
+    });
+    setAudioLoadingId(null);
+
+    if (res.requiresUpgrade) {
+      router.push('/upgrade');
+      return;
+    }
+    setAudioStatusMsg({ id: art.id, text: res.message });
   };
 
   const handleSaveLawFlashcard = (art: VadeMecumArticle) => {
@@ -126,35 +264,17 @@ export default function StudyTab() {
       front: `[${art.diploma} • ${art.numberStr}] ${art.title}: o que diz a lei seca e qual a pegadinha?`,
       back: `${art.text}\n⚠️ ${art.bancaTrapNote}`,
       nextReviewDate: new Date().toISOString().split('T')[0],
+      tags: art.tags,
     });
     setSavedLawIds((prev) => [...prev, art.id]);
   };
 
-  const handleParseEdital = async () => {
-    if (!newExamTitle.trim()) {
-      setParseError('Informe o nome do concurso.');
-      return;
-    }
-    setParsingEdital(true);
-    setParseError(null);
-    try {
-      const parsed = await editalApi.parseEdital({
-        examTitle: newExamTitle.trim(),
-        role: 'Cargo Alvo',
-        banca: newExamBanca.trim() || 'FGV',
-        editalText: newExamText.trim(),
-      });
-      addCustomExam(parsed);
-      haptics.notifySuccess();
-      setEditalModalOpen(false);
-      setNewExamTitle('');
-      setNewExamText('');
-    } catch (err: any) {
-      setParseError(err?.message || 'Erro ao verticalizar edital.');
-    } finally {
-      setParsingEdital(false);
-    }
-  };
+  const inspectRecord = inspectTopic
+    ? topicStats[
+        normalizeMasteryKey(inspectTopic.subjectName, inspectTopic.topic.name)
+      ]
+    : undefined;
+  const inspectComputed = computeTopicStatus(inspectRecord);
 
   return (
     <AmbientCanvas>
@@ -225,9 +345,55 @@ export default function StudyTab() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {segment === 'edital' && (
             <View style={styles.listGap}>
+              <Card elevated style={styles.principalCard}>
+                <View style={styles.rowBetween}>
+                  <Badge label="EDITAL PRINCIPAL ATIVO" tone="brand" hasDot />
+                  <Badge
+                    label={
+                      activeExam.status === 'publicado'
+                        ? 'EDITAL PUBLICADO'
+                        : activeExam.status === 'confirmado'
+                          ? 'CONFIRMADO'
+                          : 'EDITAL DE REFERÊNCIA'
+                    }
+                    tone={
+                      activeExam.status === 'publicado' ? 'green' : 'amber'
+                    }
+                  />
+                </View>
+                <Text
+                  style={[styles.principalTitle, { color: colors.textPrimary }]}
+                >
+                  {activeExam.title}
+                </Text>
+                <Text
+                  style={[styles.principalMeta, { color: colors.textSecondary }]}
+                >
+                  Banca {activeExam.banca} • Cargo: {activeExam.role}
+                </Text>
+                <View style={styles.principalActions}>
+                  <Button
+                    title="Trocar Principal"
+                    variant="secondary"
+                    compact
+                    fullWidth={false}
+                    onPress={() => setPickerModalOpen(true)}
+                    icon={<Target size={14} color={colors.accentPrimary} />}
+                  />
+                  <Button
+                    title="Importar / Anexar Edital"
+                    compact
+                    fullWidth={false}
+                    onPress={() => setEditalModalOpen(true)}
+                    icon={<Upload size={14} color="#FFFFFF" />}
+                  />
+                </View>
+              </Card>
+
               <Text style={[styles.hint, { color: colors.textMuted }]}>
-                Edital Verticalizado ({activeExam.title}) • Toque no tópico para alternar o status.
+                Domínio calculado automaticamente pelo algoritmo Argus conforme seus acertos no Simulador. Toque em qualquer tópico para ver seu diagnóstico.
               </Text>
+
               {activeExam.subjects.map((subject) => (
                 <Card key={subject.id} elevated style={styles.subjectCard}>
                   <View style={styles.subjectHeader}>
@@ -251,7 +417,10 @@ export default function StudyTab() {
                         key={topic.id}
                         onPress={() => {
                           haptics.tapLight();
-                          cycleTopicStatus(subject.id, topic.id);
+                          setInspectTopic({
+                            subjectName: subject.name,
+                            topic,
+                          });
                         }}
                         style={[
                           styles.topicItem,
@@ -282,7 +451,12 @@ export default function StudyTab() {
                           ) : null}
                         </View>
                         <Badge
-                          label={topic.status}
+                          label={
+                            typeof topic.accuracyRate === 'number' &&
+                            topic.status !== 'Não Estudado'
+                              ? `${topic.status} (${topic.accuracyRate}%)`
+                              : topic.status
+                          }
                           tone={STATUS_TONE[topic.status]}
                         />
                       </Pressable>
@@ -295,10 +469,128 @@ export default function StudyTab() {
 
           {segment === 'plano' && (
             <View style={styles.listGap}>
-              <Text style={[styles.hint, { color: colors.textMuted }]}>
-                Ciclo Meirelles calibrado para {profile.dailyHoursGoal}h/dia • Toque no bloco para concluir.
-              </Text>
-              {schedule.map((day) => (
+              <Card elevated style={styles.cycleCard}>
+                <Text
+                  style={[styles.cycleTitle, { color: colors.textPrimary }]}
+                >
+                  Escolha seu Ciclo de Estudos
+                </Text>
+                <View style={styles.cycleGrid}>
+                  {STUDY_CYCLE_METHODS.map((m) => {
+                    const active = studyCycleMethod === m.id;
+                    return (
+                      <Pressable
+                        key={m.id}
+                        onPress={() => {
+                          haptics.tapLight();
+                          setStudyCycleMethod(m.id);
+                        }}
+                        style={[
+                          styles.cycleChip,
+                          {
+                            backgroundColor: active
+                              ? colors.accentPrimary
+                              : colors.bgElevated,
+                            borderColor: active
+                              ? colors.accentPrimary
+                              : colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.cycleChipText,
+                            {
+                              color: active ? '#FFFFFF' : colors.textPrimary,
+                            },
+                          ]}
+                        >
+                          {m.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text
+                  style={[styles.cycleDesc, { color: colors.textSecondary }]}
+                >
+                  {
+                    STUDY_CYCLE_METHODS.find((m) => m.id === studyCycleMethod)
+                      ?.description
+                  }{' '}
+                  Calibrado para {profile.dailyHoursGoal}h/dia nos 7 dias da semana.
+                </Text>
+              </Card>
+
+              {/* Navegação pelos 7 dias da semana (Seg a Dom) */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.daysStrip}
+              >
+                <Pressable
+                  onPress={() => setSelectedDayIdx(-1)}
+                  style={[
+                    styles.dayFilterChip,
+                    {
+                      backgroundColor:
+                        selectedDayIdx === -1
+                          ? colors.accentPrimary
+                          : colors.bgSurface,
+                      borderColor:
+                        selectedDayIdx === -1
+                          ? colors.accentPrimary
+                          : colors.borderStrong,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayFilterText,
+                      {
+                        color:
+                          selectedDayIdx === -1
+                            ? '#FFFFFF'
+                            : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    Semana (7 dias)
+                  </Text>
+                </Pressable>
+
+                {schedule.map((day, dIdx) => {
+                  const active = selectedDayIdx === dIdx;
+                  return (
+                    <Pressable
+                      key={day.id}
+                      onPress={() => setSelectedDayIdx(dIdx)}
+                      style={[
+                        styles.dayFilterChip,
+                        {
+                          backgroundColor: active
+                            ? colors.accentPrimary
+                            : colors.bgSurface,
+                          borderColor: active
+                            ? colors.accentPrimary
+                            : colors.borderStrong,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dayFilterText,
+                          { color: active ? '#FFFFFF' : colors.textSecondary },
+                        ]}
+                      >
+                        {day.dayOfWeek.replace('Hoje (', '').replace('Amanhã (', '').replace(')', '')}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {visibleSchedule.map((day) => (
                 <Card key={day.id} elevated style={styles.dayCard}>
                   <View style={styles.dayHeader}>
                     <Text
@@ -367,7 +659,7 @@ export default function StudyTab() {
                               ]}
                             >
                               {block.durationMinutes} min • Meta{' '}
-                              {block.questionsTarget} questões
+                              {block.questionsTarget} questões • {block.method}
                             </Text>
                           </View>
                         </Pressable>
@@ -472,7 +764,6 @@ export default function StudyTab() {
               </View>
 
               {filteredLaws.map((art) => {
-                const isSpeaking = speakingLawId === art.id;
                 const isSaved = savedLawIds.includes(art.id);
                 return (
                   <Card key={art.id} elevated style={styles.lawCard}>
@@ -507,18 +798,34 @@ export default function StudyTab() {
                       </Text>
                     </View>
 
+                    {audioStatusMsg?.id === art.id ? (
+                      <Text
+                        style={[
+                          styles.audioHintText,
+                          { color: colors.accentPrimary },
+                        ]}
+                      >
+                        {audioStatusMsg.text}
+                      </Text>
+                    ) : null}
+
                     <View style={styles.lawFooter}>
                       <Button
-                        title={isSpeaking ? 'Parar Áudio' : 'Ouvir Artigo'}
+                        title={
+                          neuralAudioUnlocked
+                            ? 'Áudio Neural (ElevenLabs)'
+                            : 'Áudio Neural • PRO / Elite'
+                        }
                         variant="secondary"
                         compact
                         fullWidth={false}
-                        onPress={() => handleToggleLawSpeech(art)}
+                        loading={audioLoadingId === art.id}
+                        onPress={() => handleNeuralLawAudio(art)}
                         icon={
-                          isSpeaking ? (
-                            <VolumeX size={14} color={colors.accentRed} />
+                          neuralAudioUnlocked ? (
+                            <Headphones size={14} color={colors.accentPrimary} />
                           ) : (
-                            <Volume2 size={14} color={colors.accentPrimary} />
+                            <Lock size={13} color={colors.accentAmber} />
                           )
                         }
                       />
@@ -539,6 +846,132 @@ export default function StudyTab() {
           )}
         </ScrollView>
 
+        {/* Modal Diagnóstico Algorítmico do Tópico */}
+        <Modal
+          visible={Boolean(inspectTopic)}
+          animationType="fade"
+          transparent
+        >
+          <View style={styles.modalBackdrop}>
+            <Card elevated hero style={styles.modalCard}>
+              <View style={styles.modalHead}>
+                <Brain size={20} color={colors.accentPrimary} />
+                <Text
+                  style={[styles.modalTitle, { color: colors.textPrimary }]}
+                >
+                  Diagnóstico Algorítmico
+                </Text>
+              </View>
+              <Text style={[styles.topicModalName, { color: colors.textPrimary }]}>
+                {inspectTopic?.subjectName} • {inspectTopic?.topic.name}
+              </Text>
+              <Badge
+                label={`${inspectComputed.status} (${inspectComputed.accuracyRate}% precisão)`}
+                tone={STATUS_TONE[inspectComputed.status]}
+                hasDot
+              />
+              <Text
+                style={[styles.topicModalReason, { color: colors.textSecondary }]}
+              >
+                {inspectComputed.reason}
+              </Text>
+              <Text style={[styles.hint, { color: colors.textMuted }]}>
+                Regra Argus: 0 questões = Não Estudado • &lt;55% = Ponto Cego • 55–79% = Instável • ≥3 questões com ≥80% = Dominado.
+              </Text>
+
+              <View style={styles.modalBtns}>
+                <Button
+                  title="Fechar"
+                  variant="secondary"
+                  fullWidth={false}
+                  compact
+                  onPress={() => setInspectTopic(null)}
+                />
+                <Button
+                  title="Treinar Tópico"
+                  fullWidth={false}
+                  compact
+                  onPress={() => {
+                    const subj = inspectTopic?.subjectName;
+                    setInspectTopic(null);
+                    router.push({
+                      pathname: '/simulator',
+                      params: {
+                        banca: activeExam.banca,
+                        subject: subj,
+                      },
+                    });
+                  }}
+                  icon={<Crosshair size={14} color="#FFFFFF" />}
+                />
+              </View>
+            </Card>
+          </View>
+        </Modal>
+
+        {/* Modal Trocar Edital Principal */}
+        <Modal visible={pickerModalOpen} animationType="slide" transparent>
+          <View style={styles.modalBackdrop}>
+            <Card elevated hero style={styles.modalCard}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                Definir Edital Principal
+              </Text>
+              <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 8 }}>
+                {allSelectableExams.map((ex) => {
+                  const current = ex.id === activeExam.id;
+                  return (
+                    <Pressable
+                      key={ex.id}
+                      onPress={() => {
+                        haptics.notifySuccess();
+                        setActiveExam(ex);
+                        setPickerModalOpen(false);
+                      }}
+                      style={[
+                        styles.pickerRow,
+                        {
+                          backgroundColor: current
+                            ? colors.accentPrimarySoft
+                            : colors.bgElevated,
+                          borderColor: current
+                            ? colors.accentPrimary
+                            : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <View style={styles.flex1}>
+                        <Text
+                          style={[
+                            styles.pickerTitle,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
+                          {ex.title}
+                        </Text>
+                        <Text
+                          style={[styles.pickerSub, { color: colors.textMuted }]}
+                        >
+                          Banca {ex.banca} • {ex.subjects.length} disciplinas
+                        </Text>
+                      </View>
+                      {current ? (
+                        <Check size={18} color={colors.accentPrimary} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              <Button
+                title="Fechar"
+                variant="secondary"
+                compact
+                onPress={() => setPickerModalOpen(false)}
+              />
+            </Card>
+          </View>
+        </Modal>
+
+        {/* Modal Analisar Novo Edital com Upload PDF/TXT */}
         <Modal visible={editalModalOpen} animationType="slide" transparent>
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>
@@ -557,24 +990,36 @@ export default function StudyTab() {
                 </Text>
               ) : null}
 
+              <Button
+                title={
+                  attachedFileMeta
+                    ? `${attachedFileMeta.name} (${attachedFileMeta.sizeLabel})`
+                    : 'Anexar PDF ou TXT do Edital'
+                }
+                variant="secondary"
+                compact
+                onPress={handleAttachDocument}
+                icon={<Upload size={15} color={colors.accentPrimary} />}
+              />
+
               <InputField
                 label="Título do concurso"
-                placeholder="Ex: SEFAZ-RJ Auditor Fiscal"
+                placeholder="Ex: TJ-RJ Analista Judiciário"
                 value={newExamTitle}
                 onChangeText={setNewExamTitle}
               />
               <InputField
                 label="Banca organizadora"
-                placeholder="FGV, Cebraspe, FCC..."
+                placeholder="FGV, Cebraspe, FCC, Vunesp..."
                 value={newExamBanca}
                 onChangeText={setNewExamBanca}
               />
               <InputField
-                label="Conteúdo programático (opcional)"
-                placeholder="Cole aqui o trecho de matérias do edital..."
+                label="Conteúdo programático (ou preenchido pelo TXT)"
+                placeholder="Cole aqui as matérias do edital..."
                 multiline
                 numberOfLines={4}
-                style={{ minHeight: 90, textAlignVertical: 'top' }}
+                style={{ minHeight: 86, textAlignVertical: 'top' }}
                 value={newExamText}
                 onChangeText={setNewExamText}
               />
@@ -587,7 +1032,7 @@ export default function StudyTab() {
                   onPress={() => setEditalModalOpen(false)}
                 />
                 <Button
-                  title="Verticalizar"
+                  title="Verticalizar & Definir"
                   fullWidth={false}
                   loading={parsingEdital}
                   onPress={handleParseEdital}
@@ -639,9 +1084,33 @@ const styles = StyleSheet.create({
   },
   scroll: { padding: 16, paddingTop: 8, paddingBottom: 24 },
   listGap: { gap: 12 },
+  principalCard: { gap: 8 },
+  rowBetween: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
+  principalTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.md,
+    fontWeight: '800',
+  },
+  principalMeta: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
+  },
+  principalActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
   hint: {
     fontFamily: fonts.medium,
     fontSize: fontSize.xs,
+    lineHeight: 17,
   },
   subjectCard: { gap: 12 },
   subjectHeader: {
@@ -674,6 +1143,48 @@ const styles = StyleSheet.create({
   topicLaw: {
     fontFamily: fonts.bold,
     fontSize: 11,
+  },
+  cycleCard: { gap: 10 },
+  cycleTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  cycleGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  cycleChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  cycleChipText: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  cycleDesc: {
+    fontFamily: fonts.regular,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+  },
+  daysStrip: {
+    gap: 7,
+    paddingVertical: 2,
+  },
+  dayFilterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  dayFilterText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    fontWeight: '700',
   },
   dayCard: { gap: 10 },
   dayHeader: {
@@ -800,6 +1311,11 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     lineHeight: 17,
   },
+  audioHintText: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+  },
   lawFooter: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -822,6 +1338,33 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: fontSize.lg,
     fontWeight: '800',
+  },
+  topicModalName: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.sm,
+    fontWeight: '700',
+  },
+  topicModalReason: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  pickerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.sm,
+    fontWeight: '700',
+  },
+  pickerSub: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
   },
   modalBtns: {
     flexDirection: 'row',

@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Sun,
   Trophy,
+  Vibrate,
   WifiOff,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
@@ -67,6 +68,8 @@ export default function ProfileTab() {
   const flashcards = useStudyStore((s) => s.flashcards);
   const dailyReminderEnabled = useStudyStore((s) => s.dailyReminderEnabled);
   const setDailyReminder = useStudyStore((s) => s.setDailyReminder);
+  const hapticsEnabled = useStudyStore((s) => s.hapticsEnabled);
+  const setHapticsEnabled = useStudyStore((s) => s.setHapticsEnabled);
   const biometricLockEnabled = useStudyStore((s) => s.biometricLockEnabled);
   const setBiometricLock = useStudyStore((s) => s.setBiometricLock);
   const lastCloudSyncAt = useStudyStore((s) => s.lastCloudSyncAt);
@@ -409,6 +412,46 @@ export default function ProfileTab() {
               <Switch
                 value={dailyReminderEnabled}
                 onValueChange={handleToggleReminder}
+                trackColor={{
+                  false: colors.borderStrong,
+                  true: colors.accentPrimary,
+                }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <View
+              style={[
+                styles.divider,
+                { backgroundColor: colors.borderSubtle },
+              ]}
+            />
+
+            <View style={styles.rowBetween}>
+              <View style={[styles.rowGap, styles.flex1]}>
+                <Vibrate size={18} color={colors.accentAmber} />
+                <View style={styles.flex1}>
+                  <Text
+                    style={[
+                      styles.settingTitle,
+                      { color: colors.textPrimary },
+                    ]}
+                  >
+                    Feedback Tátil (Vibração)
+                  </Text>
+                  <Text
+                    style={[styles.settingSub, { color: colors.textMuted }]}
+                  >
+                    Desativado por padrão para evitar vibração constante ao tocar
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={hapticsEnabled}
+                onValueChange={(val) => {
+                  setHapticsEnabled(val);
+                  if (val) haptics.tapMedium();
+                }}
                 trackColor={{
                   false: colors.borderStrong,
                   true: colors.accentPrimary,

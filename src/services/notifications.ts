@@ -57,7 +57,7 @@ export const notificationsService = {
       await Notifications.cancelAllScheduledNotificationsAsync();
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: 'Argus AI • Hora do Ciclo de Estudos',
+          title: 'Argus • Hora do Ciclo de Estudos',
           body: 'Seus flashcards SM-2 e questões da banca estão prontos. Mantenha sua ofensiva!',
           sound: true,
         },

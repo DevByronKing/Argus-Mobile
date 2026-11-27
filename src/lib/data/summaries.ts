@@ -2,10 +2,73 @@ import type { SmartSubjectSummary } from '../types';
 
 export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
   {
+    id: 'sum-tjsp-cpc-prazos',
+    subjectName: 'Direito Processual Civil',
+    topicName: 'Prazos Processuais & Tutelas (Arts. 219 e 300 CPC)',
+    banca: 'Vunesp / FCC / FGV',
+    title: 'Contagem de Prazos Úteis e Tutela de Urgência no CPC',
+    incidence: 'Alta (80/20)',
+    coreConcept:
+      'No CPC/2015, os prazos processuais contados em dias computam exclusivamente os dias úteis, excluindo o dia do começo e incluindo o do vencimento.',
+    keyPoints: [
+      'Regra Geral (Art. 219): Dias úteis aplicam-se SOMENTE a prazos processuais (prescrição e decadência continuam em dias corridos).',
+      'Ministério Público, Fazenda Pública e Defensoria possuem prazo em DOBRO para suas manifestações (Arts. 180, 183 e 186).',
+      'Tutela Antecipada (Art. 300, § 3º): Vedada quando houver perigo de irreversibilidade dos efeitos da decisão.',
+      'Recesso Forense (Art. 220): Suspende o curso do prazo processual entre 20 de dezembro e 20 de janeiro.',
+    ],
+    bancaTrapAlert:
+      'Vunesp e FCC tentam dizer que prazos de decadência/prescrição também correm em dias úteis ou que Defensoria tem prazo em quádruplo. ERRADO!',
+    mnemonic: 'PROCESSUAL = ÚTEIS. MATERIAL = CORRIDOS. Faz/MP/Defensoria = DOBRO.',
+    hotArticles: ['Art. 219 CPC', 'Art. 224 CPC', 'Art. 300 CPC'],
+    tags: ['Tribunais', 'TJ-SP', 'TRT', 'TRF', 'Vunesp', 'FCC', 'OAB'],
+  },
+  {
+    id: 'sum-trt-teletrabalho-gestante',
+    subjectName: 'Direito do Trabalho & CLT',
+    topicName: 'Teletrabalho & Estabilidade Gestante (CLT)',
+    banca: 'FCC / FGV',
+    title: 'Teletrabalho (Lei 14.442/22) e Estabilidade no Contrato a Termo',
+    incidence: 'Alta (80/20)',
+    coreConcept:
+      'Após a Lei 14.442/22, apenas o teletrabalhador por produção ou tarefa é dispensado de controle de jornada; a gestante tem estabilidade mesmo no contrato de experiência.',
+    keyPoints: [
+      'Art. 62, III da CLT: Teletrabalho por unidade de TEMPO tem direito a horas extras; apenas por produção/tarefa fica sem controle de ponto.',
+      'Súmula 244, III, TST & Tema 497/STF: Gestante em contrato por prazo determinado (experiência) TEM estabilidade até 5 meses após o parto.',
+      'Equiparação Salarial (Art. 461 CLT): Diferença máxima de 4 anos na empresa e 2 anos na função.',
+      'Independe da ciência prévia do empregador sobre a gravidez no ato da dispensa.',
+    ],
+    bancaTrapAlert:
+      'A FCC adora afirmar que TODO empregado em home office é isento de controle de ponto (redação antiga revogada em 2022).',
+    mnemonic: '4 anos na CASA, 2 na FUNÇÃO (Art. 461 CLT). Produção = Sem ponto; Tempo = Com ponto.',
+    hotArticles: ['Art. 62, III CLT', 'Art. 461 CLT', 'Súmula 244 TST'],
+    tags: ['Tribunais', 'TRT', 'FCC', 'OAB', 'Direito do Trabalho'],
+  },
+  {
+    id: 'sum-bancario-sfn-pix',
+    subjectName: 'Conhecimentos Bancários',
+    topicName: 'Sistema Financeiro Nacional (CMN/BACEN) e LCI/LCA/FGC',
+    banca: 'Cesgranrio',
+    title: 'Estrutura do SFN e Garantias do FGC (Caixa & BB)',
+    incidence: 'Alta (80/20)',
+    coreConcept:
+      'O CMN é órgão normativo máximo do SFN (define meta da inflação); o BACEN executa e supervisiona as normas monetárias.',
+    keyPoints: [
+      'CMN (Normativo): Composto por Ministro da Fazenda, Ministro do Planejamento e Presidente do BACEN — NÃO executa redesconto nem emite moeda.',
+      'BACEN (Supervisor/Executivo): Executa política monetária, autoriza instituições e emite papel-moeda.',
+      'FGC (R$ 250 mil): Cobre CDB, RDB, Poupança, LCI e LCA; NÃO cobre fundos de investimento, debêntures, CRI nem CRA.',
+      'Isenção de IR PF + FGC simultâneos: LCI e LCA.',
+    ],
+    bancaTrapAlert:
+      'A Cesgranrio troca quem fixa a meta de inflação (CMN, não BACEN) e mistura CRI/Debêntures com cobertura do FGC.',
+    mnemonic: 'CMN = Manda (Normativo). BACEN = Executa. LCI/LCA = IR Zero + FGC.',
+    hotArticles: ['Lei 4.595/1964', 'Resolução CMN 4.222/2013'],
+    tags: ['Bancária', 'Caixa', 'Banco do Brasil', 'Cesgranrio', 'Administrativa'],
+  },
+  {
     id: 'sum-lia-reforma',
     subjectName: 'Direito Administrativo',
     topicName: 'Improbidade Administrativa (Lei 14.230/21)',
-    banca: 'Cebraspe / FGV',
+    banca: 'Cebraspe / FGV / Vunesp',
     title: 'Raio-X da Nova Lei de Improbidade (O que as bancas cobram)',
     incidence: 'Alta (80/20)',
     coreConcept:
@@ -25,7 +88,7 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
       'Art. 11 da Lei 8.429/92',
       'Art. 23 da Lei 8.429/92',
     ],
-    tags: ['Direito Administrativo', 'Improbidade', 'Lei 14.230/21', 'Cebraspe', 'FGV'],
+    tags: ['Direito Administrativo', 'Tribunais', 'Policial', 'Fiscal', 'Cebraspe', 'FGV'],
   },
   {
     id: 'sum-dir-const-inviolabilidade',
@@ -47,7 +110,7 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
     mnemonic:
       'F-D-S (Flagrante, Desastre, Socorro) = Qualquer hora. Mandado do Juiz = Só com a luz do Sol.',
     hotArticles: ['Art. 5º, XI da CF/88', 'Tema 280 STF', 'Art. 22 da Lei 13.869/19'],
-    tags: ['Direito Constitucional', 'Direitos Fundamentais', 'Carreiras Policiais', 'Cebraspe'],
+    tags: ['Direito Constitucional', 'Policial', 'Tribunais', 'Cebraspe', 'Vunesp'],
   },
   {
     id: 'sum-penal-ponte-ouro',
@@ -69,7 +132,7 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
     mnemonic:
       'Ponte de OURO (Art. 15): O crime inicial SOME, só sobram os atos anteriores. Ponte de PRATA (Art. 16): O crime CONTINUA, mas a pena DIMINUI.',
     hotArticles: ['Art. 15 do Código Penal', 'Art. 16 do Código Penal'],
-    tags: ['Direito Penal', 'Teoria do Crime', 'Polícia Civil', 'OAB 1ª Fase', 'Delegado'],
+    tags: ['Direito Penal', 'Policial', 'OAB', 'Cebraspe', 'FGV'],
   },
   {
     id: 'sum-proc-penal-inquerito',
@@ -91,7 +154,7 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
     mnemonic:
       'O-F-I-C-I-O-S-O: Oficial, Formal (escrito), Indisponível, Cautelar, Inquisitivo, Oficioso, Sigiloso, Obrigatório.',
     hotArticles: ['Art. 17 do CPP', 'Art. 155 do CPP', 'Súmula Vinculante 14 STF'],
-    tags: ['Processo Penal', 'Inquérito Policial', 'Polícia Federal', 'PC-SP', 'Cebraspe'],
+    tags: ['Processo Penal', 'Policial', 'PF', 'PRF', 'Cebraspe'],
   },
   {
     id: 'sum-etica-oab-incompatibilidade',
@@ -113,7 +176,7 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
     mnemonic:
       'IN-compatível = IN-tolerância total (zero advocacia). IM-pedido = IM-posto um limite (pode advogar, menos contra quem te paga).',
     hotArticles: ['Art. 27 a 30 do Estatuto da OAB (Lei 8.906/94)'],
-    tags: ['Ética OAB', 'OAB 1ª Fase', 'FGV', 'Estatuto da OAB'],
+    tags: ['Ética OAB', 'OAB', 'Jurídica', 'FGV'],
   },
   {
     id: 'sum-tributario-decadencia',
@@ -135,6 +198,6 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
     mnemonic:
       'Pagou nem que seja um tostão? Conta do Fato Gerador! Não pagou nada ou houve fraude? Conta de 1º de Janeiro do ano seguinte!',
     hotArticles: ['Art. 150, § 4º do CTN', 'Art. 173, I do CTN', 'Súmula Vinculante 8 STF'],
-    tags: ['Direito Tributário', 'Carreiras Fiscais', 'OAB Tributário', 'FGV', 'FCC'],
+    tags: ['Direito Tributário', 'Fiscal', 'SEFAZ', 'Receita Federal', 'OAB', 'FGV'],
   },
 ];

@@ -17,8 +17,6 @@ import {
   Scissors,
   Sparkles,
   Type,
-  Volume2,
-  VolumeX,
   XCircle,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
@@ -34,17 +32,20 @@ import {
   type LegalDiagnosticResponse,
 } from '@/services/api';
 import { haptics } from '@/services/haptics';
-import { speechService } from '@/services/speech';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 export default function SimulatorScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { banca } = useLocalSearchParams<{ banca?: string }>();
+  const { banca, subject } = useLocalSearchParams<{
+    banca?: string;
+    subject?: string;
+  }>();
   const activeBanca = banca || 'Todas';
 
   const recordQuestionResult = useStudyStore((s) => s.recordQuestionResult);
+  const recordTopicAttempt = useStudyStore((s) => s.recordTopicAttempt);
   const addMistake = useStudyStore((s) => s.addMistake);
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const setCachedQuestions = useStudyStore((s) => s.setCachedQuestions);
@@ -57,7 +58,6 @@ export default function SimulatorScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
   const [largeText, setLargeText] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [confidence, setConfidence] = useState<'alta' | 'media' | 'chute'>(
     'media'
@@ -78,23 +78,34 @@ export default function SimulatorScreen() {
       setLoading(true);
       const res = await questionsApi.fetchQuestions({
         banca: activeBanca,
-        limit: 15,
+        limit: 25,
       });
       if (!mounted) return;
       const list =
         res.questions.length > 0
           ? res.questions
-          : ALL_OFFICIAL_QUESTIONS.slice(0, 15);
+          : ALL_OFFICIAL_QUESTIONS.slice(0, 20);
       setQuestions(list);
       setCachedQuestions(list);
       setSourceTag(res.source);
+
+      if (subject) {
+        const subNeedle = subject.toLowerCase().split(' ')[0];
+        const matchedSub = list.find(
+          (q) =>
+            q.subjectName.toLowerCase() === subject.toLowerCase() ||
+            q.subjectName.toLowerCase().includes(subNeedle)
+        );
+        if (matchedSub) {
+          setSubjectFilter(matchedSub.subjectName);
+        }
+      }
       setLoading(false);
     })();
     return () => {
       mounted = false;
-      speechService.stop().catch(() => {});
     };
-  }, [activeBanca, setCachedQuestions]);
+  }, [activeBanca, subject, setCachedQuestions]);
 
   const availableSubjects = useMemo(() => {
     const set = new Set<string>();
@@ -157,28 +168,16 @@ export default function SimulatorScreen() {
     }
   };
 
-  const handleToggleSpeech = async () => {
-    if (!currentQuestion) return;
-    haptics.tapLight();
-    if (isSpeaking) {
-      await speechService.stop();
-      setIsSpeaking(false);
-      return;
-    }
-    const text = `${currentQuestion.subjectName}, ${currentQuestion.topicName}. ${currentQuestion.statement}`;
-    const ok = await speechService.speak(currentQuestion.id, text, () =>
-      setIsSpeaking(false)
-    );
-    if (ok) setIsSpeaking(true);
-  };
-
   const confirmAnswer = () => {
     if (!currentQuestion || !selectedOption || revealed) return;
-    speechService.stop().catch(() => {});
-    setIsSpeaking(false);
 
     const isCorrect = selectedOption.isCorrect;
     setRevealed(true);
+    recordTopicAttempt(
+      currentQuestion.subjectName,
+      currentQuestion.topicName,
+      isCorrect
+    );
 
     if (isCorrect) {
       haptics.notifySuccess();
@@ -211,8 +210,6 @@ export default function SimulatorScreen() {
 
   const handleNext = () => {
     haptics.tapLight();
-    speechService.stop().catch(() => {});
-    setIsSpeaking(false);
     setSelectedId(null);
     setEliminatedIds([]);
     setRevealed(false);
@@ -312,27 +309,6 @@ export default function SimulatorScreen() {
                   size={14}
                   color={largeText ? colors.accentPrimary : colors.textSecondary}
                 />
-              </Pressable>
-
-              <Pressable
-                onPress={handleToggleSpeech}
-                style={[
-                  styles.toolIconBtn,
-                  {
-                    backgroundColor: isSpeaking
-                      ? colors.accentPrimarySoft
-                      : colors.bgElevated,
-                    borderColor: isSpeaking
-                      ? colors.accentPrimary
-                      : colors.borderStrong,
-                  },
-                ]}
-              >
-                {isSpeaking ? (
-                  <VolumeX size={14} color={colors.accentRed} />
-                ) : (
-                  <Volume2 size={14} color={colors.accentPrimary} />
-                )}
               </Pressable>
 
               <View

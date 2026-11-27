@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Argus AI",
+    "name": "Argus",
     "slug": "argus-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -42,7 +42,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Permitir que o Argus AI utilize Face ID ou biometria para proteger seu Passaporte Cognitivo."
+          "faceIDPermission": "Permitir que o Argus utilize Face ID ou biometria para proteger seu Passaporte Cognitivo."
         }
       ]
     ]

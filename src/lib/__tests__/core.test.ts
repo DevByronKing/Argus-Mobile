@@ -6,7 +6,12 @@ import {
   mapSimpleRatingToQuality,
 } from '../sm2.ts';
 import { generateDynamicSchedule } from '../studyCycle.ts';
-import { matchPopularTarget, sanitizeWarName } from '../onboardingCatalog.ts';
+import {
+  POPULAR_TARGETS,
+  matchPopularTarget,
+  sanitizeWarName,
+} from '../onboardingCatalog.ts';
+import { computeTopicStatus } from '../topicMastery.ts';
 import {
   SWIPE_THRESHOLD,
   computeSwipeProgress,
@@ -98,7 +103,7 @@ test('getDueCards filters cards due today or earlier', () => {
   assert.equal(due[0].id, 'due-1');
 });
 
-test('generateDynamicSchedule prioritizes weak subject and creates 3 days', () => {
+test('generateDynamicSchedule covers all 7 days, supports multi-subject focus and cycle methods', () => {
   const exam: ExamNotice = {
     id: 'ex-1',
     title: 'SEFAZ-SP',
@@ -130,10 +135,62 @@ test('generateDynamicSchedule prioritizes weak subject and creates 3 days', () =
     ],
   };
 
-  const schedule = generateDynamicSchedule(exam, 4, 'Direito Administrativo');
-  assert.equal(schedule.length, 3);
+  const schedule = generateDynamicSchedule(
+    exam,
+    4,
+    ['Direito Administrativo'],
+    'ciclo_meirelles',
+  );
+  assert.equal(schedule.length, 7);
   assert.equal(schedule[0].blocks[0].subjectName, 'Direito Administrativo');
   assert.ok(schedule[0].blocks[0].topicName.includes('[Blindagem]'));
+
+  const sprint = generateDynamicSchedule(
+    exam,
+    4,
+    ['Direito Tributário', 'Direito Administrativo'],
+    'sprint_reta_final',
+  );
+  assert.equal(sprint.length, 7);
+  assert.ok(sprint.every((d) => d.blocks.length >= 2));
+});
+
+test('computeTopicStatus assigns mastery status algorithmically from question stats', () => {
+  assert.equal(computeTopicStatus(undefined).status, 'Não Estudado');
+  assert.equal(
+    computeTopicStatus({
+      attempts: 4,
+      correct: 1,
+      recentResults: [true, false, false],
+      lastAnsweredAt: '2026-11-27T10:00:00Z',
+    }).status,
+    'Ponto Cego',
+  );
+  assert.equal(
+    computeTopicStatus({
+      attempts: 2,
+      correct: 2,
+      recentResults: [true, true],
+      lastAnsweredAt: '2026-11-27T10:00:00Z',
+    }).status,
+    'Instável',
+  );
+  assert.equal(
+    computeTopicStatus({
+      attempts: 5,
+      correct: 4,
+      recentResults: [true, true, true],
+      lastAnsweredAt: '2026-11-27T10:00:00Z',
+    }).status,
+    'Dominado',
+  );
+});
+
+test('POPULAR_TARGETS includes rich Tribunais coverage and multi-career options', () => {
+  const tribunais = POPULAR_TARGETS.filter((t) => t.career === 'tribunais');
+  assert.ok(tribunais.length >= 6);
+  assert.ok(tribunais.some((t) => t.matchedExamId === 'exam-tjsp-2026'));
+  assert.ok(tribunais.some((t) => t.matchedExamId === 'exam-trt-2026'));
 });
 
 test('onboarding helpers sanitize warName and match popular targets', () => {

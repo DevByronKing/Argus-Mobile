@@ -63,7 +63,7 @@ export default function SupportScreen() {
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
           title="Central de Suporte"
-          subtitle="Atendimento Argus AI"
+          subtitle="Atendimento Argus"
           showBack
         />
         <ScrollView contentContainerStyle={styles.scroll}>

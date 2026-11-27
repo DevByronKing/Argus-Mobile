@@ -73,12 +73,21 @@ export function ArgusTopBar({ showExamContext = true }: ArgusTopBarProps) {
   const router = useRouter();
   const { colors, isDark, toggleTheme } = useAppTheme();
 
+  const user = useAuthStore((s) => s.user);
   const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const activeExam = useStudyStore((s) => s.activeExam);
   const streakDays = useStudyStore((s) => s.metrics.streakDays);
 
-  const planMeta = getPlanBadgeMeta(subscriptionTier, hasActivePlan, isDark);
+  const isAdmin = Boolean(user?.isAdmin || user?.role === 'admin');
+  const planMeta = isAdmin
+    ? {
+        label: 'ADMIN',
+        bg: isDark ? 'rgba(16, 185, 129, 0.2)' : '#ECFDF5',
+        border: isDark ? 'rgba(52, 211, 153, 0.45)' : '#6EE7B7',
+        text: isDark ? '#6EE7B7' : '#047857',
+      }
+    : getPlanBadgeMeta(subscriptionTier, hasActivePlan, isDark);
 
   return (
     <View
@@ -93,18 +102,11 @@ export function ArgusTopBar({ showExamContext = true }: ArgusTopBarProps) {
       ]}
     >
       <View style={styles.mainRow}>
-        {/* Marca Argus AI */}
+        {/* Marca Argus */}
         <View style={styles.brandRow}>
           <ArgusLogo size={34} />
           <Text style={[styles.brandText, { color: colors.textPrimary }]}>
-            Argus{' '}
-            <Text
-              style={{
-                color: isDark ? '#38BDF8' : '#2563EB',
-              }}
-            >
-              AI
-            </Text>
+            Argus
           </Text>
         </View>
 

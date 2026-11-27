@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -7,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Layers, Plus } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
@@ -23,16 +25,38 @@ import {
   mapSimpleRatingToQuality,
   type SimpleRating,
 } from '@/lib/sm2';
+import type { ExamNotice, Flashcard } from '@/lib/types';
 import { haptics } from '@/services/haptics';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
+function cardMatchesExam(card: Flashcard, exam: ExamNotice): boolean {
+  const haystack = `${card.subjectName} ${card.topicName} ${(card.tags || []).join(' ')}`.toLowerCase();
+  const banca = (exam.banca || '').toLowerCase();
+  if (banca && haystack.includes(banca)) return true;
+
+  const examTerms = [
+    exam.title,
+    exam.institution,
+    ...exam.subjects.map((s) => s.name),
+  ]
+    .join(' ')
+    .toLowerCase()
+    .split(/[^a-z0-9áéíóúãõç]+/)
+    .filter((w) => w.length >= 4 && w !== 'direito');
+
+  return examTerms.some((term) => haystack.includes(term));
+}
+
 export default function FlashcardsScreen() {
+  const router = useRouter();
   const { colors } = useAppTheme();
+  const activeExam = useStudyStore((s) => s.activeExam);
   const flashcards = useStudyStore((s) => s.flashcards);
   const reviewFlashcard = useStudyStore((s) => s.reviewFlashcard);
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
 
+  const [scope, setScope] = useState<'edital' | 'all'>('edital');
   const [flipped, setFlipped] = useState(false);
   const [reviewedInSession, setReviewedInSession] = useState(0);
   const [correctInSession, setCorrectInSession] = useState(0);
@@ -40,12 +64,20 @@ export default function FlashcardsScreen() {
   const [allIdx, setAllIdx] = useState(0);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [newSubject, setNewSubject] = useState('Direito Administrativo');
+  const [newSubject, setNewSubject] = useState(
+    activeExam.subjects[0]?.name || 'Direito Administrativo'
+  );
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
 
-  const dueCards = useMemo(() => getDueCards(flashcards), [flashcards]);
-  const activeDeck = showAllMode ? flashcards : dueCards;
+  const scopedCards = useMemo(() => {
+    if (scope === 'all') return flashcards;
+    const matched = flashcards.filter((c) => cardMatchesExam(c, activeExam));
+    return matched.length > 0 ? matched : flashcards;
+  }, [flashcards, activeExam, scope]);
+
+  const dueCards = useMemo(() => getDueCards(scopedCards), [scopedCards]);
+  const activeDeck = showAllMode ? scopedCards : dueCards;
   const currentCard = showAllMode
     ? activeDeck[allIdx % Math.max(1, activeDeck.length)]
     : activeDeck[0];
@@ -81,6 +113,7 @@ export default function FlashcardsScreen() {
       front: newFront.trim(),
       back: newBack.trim(),
       nextReviewDate: new Date().toISOString().split('T')[0],
+      tags: [activeExam.banca, activeExam.institution],
     });
     haptics.notifySuccess();
     setNewFront('');
@@ -134,12 +167,74 @@ export default function FlashcardsScreen() {
         />
 
         <ScrollView contentContainerStyle={styles.scroll}>
+          {/* Filtro de Alinhamento com o Edital em Foco */}
+          <View style={styles.scopeRow}>
+            <Pressable
+              onPress={() => {
+                setScope('edital');
+                setFlipped(false);
+                setAllIdx(0);
+              }}
+              style={[
+                styles.scopeChip,
+                {
+                  backgroundColor:
+                    scope === 'edital' ? colors.accentPrimary : colors.bgSurface,
+                  borderColor:
+                    scope === 'edital'
+                      ? colors.accentPrimary
+                      : colors.borderStrong,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.scopeChipText,
+                  {
+                    color: scope === 'edital' ? '#FFFFFF' : colors.textSecondary,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                Meu Edital ({activeExam.banca})
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setScope('all');
+                setFlipped(false);
+                setAllIdx(0);
+              }}
+              style={[
+                styles.scopeChip,
+                {
+                  backgroundColor:
+                    scope === 'all' ? colors.accentPrimary : colors.bgSurface,
+                  borderColor:
+                    scope === 'all' ? colors.accentPrimary : colors.borderStrong,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.scopeChipText,
+                  {
+                    color: scope === 'all' ? '#FFFFFF' : colors.textSecondary,
+                  },
+                ]}
+              >
+                Todos ({flashcards.length})
+              </Text>
+            </Pressable>
+          </View>
+
           <View style={styles.progressSection}>
             <View style={styles.topInfo}>
               <Badge
                 label={
                   showAllMode
-                    ? `Modo Livre (${flashcards.length} cartões)`
+                    ? `Modo Livre (${scopedCards.length} cartões)`
                     : `${dueCards.length} vencem hoje`
                 }
                 tone="brand"
@@ -175,12 +270,24 @@ export default function FlashcardsScreen() {
               <Text
                 style={[styles.emptySub, { color: colors.textSecondary }]}
               >
-                Você concluiu todas as revisões previstas para hoje. Pode praticar no modo livre ou criar novos cartões.
+                Você concluiu as revisões de hoje para {activeExam.title}. Pode praticar todo o baralho ou resolver questões no Simulador para gerar novos cartões automaticamente.
               </Text>
-              <Button
-                title="Praticar Todos os Cartões"
-                onPress={() => setShowAllMode(true)}
-              />
+              <View style={styles.emptyActions}>
+                <Button
+                  title="Praticar Todos os Cartões"
+                  onPress={() => setShowAllMode(true)}
+                />
+                <Button
+                  title="Ir para o Simulador"
+                  variant="secondary"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/simulator',
+                      params: { banca: activeExam.banca },
+                    })
+                  }
+                />
+              </View>
             </Card>
           ) : (
             <View style={styles.playerBox}>
@@ -350,7 +457,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scroll: { padding: 16, gap: 16, flexGrow: 1 },
+  scroll: { padding: 16, gap: 14, flexGrow: 1 },
+  scopeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  scopeChip: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  scopeChipText: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
   progressSection: { gap: 10 },
   topInfo: {
     flexDirection: 'row',
@@ -365,7 +489,12 @@ const styles = StyleSheet.create({
   emptyCard: {
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 32,
+    paddingVertical: 28,
+  },
+  emptyActions: {
+    width: '100%',
+    gap: 8,
+    marginTop: 4,
   },
   emptyTitle: {
     fontFamily: fonts.extrabold,

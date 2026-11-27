@@ -22,6 +22,7 @@ export interface OnboardingDraft {
   targetBanca: string;
   dailyHoursGoal: number;
   weakSubject: string;
+  focusSubjects?: string[];
   guardianAnimalId: StudentProfile['guardianAnimalId'];
 }
 
@@ -61,11 +62,18 @@ interface AuthState {
 
 const PAID_TIERS: SubscriptionPlan[] = ['lancamento', 'pro', 'elite', 'black'];
 
-function derivePlanFromUser(user?: AuthUser | null): {
+function derivePlanFromUser(
+  user?: AuthUser | null,
+  isAdminFlag?: boolean
+): {
   tier: SubscriptionPlan;
   status: 'active' | 'inactive' | 'cancelled';
   isPaid: boolean;
 } {
+  if (isAdminFlag || user?.isAdmin || user?.role === 'admin') {
+    return { tier: 'black', status: 'active', isPaid: true };
+  }
+
   const tierRaw = (
     user?.profile?.subscription_tier ||
     user?.plan ||
@@ -149,14 +157,20 @@ export const useAuthStore = create<AuthState>()(
             return;
           }
 
-          const { tier, status, isPaid } = derivePlanFromUser(session.user);
+          const { tier, status, isPaid } = derivePlanFromUser(
+            session.user,
+            session.isAdmin
+          );
           const remoteProfile = session.user.profile;
           const currentProfile = get().studentProfile;
 
           set({
             isAuthenticated: true,
             isDemoMode: false,
-            user: session.user,
+            user: {
+              ...session.user,
+              isAdmin: session.isAdmin || session.user.isAdmin,
+            },
             subscriptionTier: tier,
             subscriptionStatus: status,
             hasActivePlan: isPaid,
@@ -195,12 +209,15 @@ export const useAuthStore = create<AuthState>()(
         }
 
         const user = res.user as AuthUser;
-        const { tier, status, isPaid } = derivePlanFromUser(user);
+        const { tier, status, isPaid } = derivePlanFromUser(user, res.isAdmin);
 
         set((state) => ({
           isAuthenticated: true,
           isDemoMode: false,
-          user,
+          user: {
+            ...user,
+            isAdmin: Boolean(res.isAdmin || user?.isAdmin),
+          },
           subscriptionTier: tier,
           subscriptionStatus: status,
           hasActivePlan: isPaid,

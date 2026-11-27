@@ -161,9 +161,8 @@ export default function SplashIndex() {
           </View>
         </View>
 
-        <Text style={styles.title}>
-          Argus <Text style={styles.titleAi}>AI</Text>
-        </Text>
+        <Text style={styles.title}>Argus</Text>
+        <Text style={styles.titleSub}>Acelerador Cognitivo</Text>
 
         <View style={styles.barTrack}>
           <LinearGradient
@@ -227,8 +226,13 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     letterSpacing: -0.9,
   },
-  titleAi: {
+  titleSub: {
+    marginTop: 4,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    fontWeight: '700',
     color: '#38BDF8',
+    letterSpacing: 0.4,
   },
   barTrack: {
     marginTop: 18,

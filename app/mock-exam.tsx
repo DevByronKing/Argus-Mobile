@@ -62,6 +62,19 @@ function formatClock(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function shortInstitutionLabel(inst: string): string {
+  const lower = inst.toLowerCase();
+  if (lower.includes('receita federal')) return 'Receita Federal';
+  if (lower.includes('ordem dos advogados') || lower.includes('oab')) return 'OAB';
+  if (lower.includes('justiça de são paulo') || lower.includes('tj-sp')) return 'TJ-SP';
+  if (lower.includes('trabalho') || lower.includes('trt')) return 'TRTs';
+  if (lower.includes('caixa')) return 'Caixa';
+  if (lower.includes('banco do brasil')) return 'Banco do Brasil';
+  if (lower.includes('rodoviária')) return 'PRF';
+  if (lower.includes('polícia federal')) return 'PF';
+  return inst;
+}
+
 function getOptionOfficialSymbol(question: Question, optionId: string | null): string | null {
   if (!optionId) return null;
   const idx = question.options.findIndex((o) => o.id === optionId);
@@ -88,6 +101,7 @@ export default function MockExamScreen() {
 
   const mockExamHistory = useStudyStore((s) => s.mockExamHistory);
   const recordMockExamResult = useStudyStore((s) => s.recordMockExamResult);
+  const recordTopicAttempt = useStudyStore((s) => s.recordTopicAttempt);
   const addFlashcardsBatch = useStudyStore((s) => s.addFlashcardsBatch);
   const addMistake = useStudyStore((s) => s.addMistake);
 
@@ -180,6 +194,10 @@ export default function MockExamScreen() {
 
     const items: ExamAnswerItem[] = selectedExam.questions.map((q) => {
       const ans = answers[q.id];
+      const chosen = q.options.find((o) => o.id === ans?.selectedOptionId);
+      if (ans?.selectedOptionId && chosen) {
+        recordTopicAttempt(q.subjectName, q.topicName, chosen.isCorrect);
+      }
       return {
         questionId: q.id,
         subjectName: q.subjectName,
@@ -1165,9 +1183,9 @@ export default function MockExamScreen() {
             const locked = !exam.isFreeDemo && !hasActivePlan;
             return (
               <Card key={exam.id} elevated style={styles.examCard}>
-                <View style={styles.rowBetween}>
+                <View style={styles.rowBetweenWrap}>
                   <Badge
-                    label={`${exam.banca} • Estilo ${exam.institution}`}
+                    label={`${exam.banca} • ${shortInstitutionLabel(exam.institution)}`}
                     tone="brand"
                   />
                   <Badge
@@ -1176,7 +1194,7 @@ export default function MockExamScreen() {
                         ? 'EXCLUSIVO PRO'
                         : exam.scoringRule === 'cebraspe_uma_anula_uma'
                           ? '1 ERRADA ANULA 1'
-                          : 'DEGUSTAÇÃO LIVRE'
+                          : 'LIBERADO'
                     }
                     tone={
                       locked
@@ -1444,6 +1462,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  rowBetweenWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
   },
   rowGap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex1: { flex: 1 },
