@@ -30,14 +30,19 @@ import type {
   UserMetrics,
 } from '@/lib/types';
 import { generateUuidV4 } from '@/lib/uuid';
+import { editalApi } from '@/services/api';
 import { setHapticsEnabledFlag } from '@/services/haptics';
 
 interface StudyState {
   activeExam: ExamNotice;
   customExams: ExamNotice[];
+  globalCatalogExams: ExamNotice[];
+  catalogSource: 'live' | 'offline';
+  catalogSyncedAt: string | null;
   setActiveExam: (exam: ExamNotice) => void;
   selectExamByTitleOrId: (titleOrId: string, banca?: string) => void;
   addCustomExam: (exam: ExamNotice) => void;
+  syncGlobalCatalog: () => Promise<{ count: number; source: 'live' | 'offline' }>;
 
   topicStats: Record<string, TopicMasteryRecord>;
   recordTopicAttempt: (
@@ -135,9 +140,12 @@ function applyMasteryToExam(
 
 export const useStudyStore = create<StudyState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       activeExam: INITIAL_EXAMS[0],
       customExams: [],
+      globalCatalogExams: [],
+      catalogSource: 'offline',
+      catalogSyncedAt: null,
 
       setActiveExam: (exam) =>
         set((state) => ({
@@ -146,7 +154,11 @@ export const useStudyStore = create<StudyState>()(
 
       selectExamByTitleOrId: (titleOrId, banca) =>
         set((state) => {
-          const all = [...state.customExams, ...INITIAL_EXAMS];
+          const all = [
+            ...state.customExams,
+            ...state.globalCatalogExams,
+            ...INITIAL_EXAMS,
+          ];
           const lower = titleOrId.toLowerCase();
           const matched = all.find(
             (e) =>
@@ -177,6 +189,33 @@ export const useStudyStore = create<StudyState>()(
             activeExam: synced,
           };
         }),
+
+      syncGlobalCatalog: async () => {
+        const res = await editalApi.fetchGlobalEditais();
+        if (res.editais.length === 0) {
+          return { count: 0, source: 'offline' as const };
+        }
+        const now = new Date().toISOString();
+        set((state) => {
+          const stats = state.topicStats || {};
+          const syncedEditais = res.editais.map((e) =>
+            applyMasteryToExam(e, stats)
+          );
+          const matchingActive = syncedEditais.find(
+            (e) => e.id === state.activeExam.id
+          );
+          return {
+            globalCatalogExams: syncedEditais,
+            catalogSource: res.source === 'supabase' ? 'live' : 'offline',
+            catalogSyncedAt: now,
+            activeExam: matchingActive ? matchingActive : state.activeExam,
+          };
+        });
+        return {
+          count: res.editais.length,
+          source: res.source === 'supabase' ? ('live' as const) : ('offline' as const),
+        };
+      },
 
       topicStats: {},
 

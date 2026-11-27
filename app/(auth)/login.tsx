@@ -13,7 +13,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowRight,
-  Globe,
   Lock,
   Moon,
   Sparkles,
@@ -24,6 +23,7 @@ import { ArgusLogo } from '@/components/ArgusLogo';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { GoogleLogo } from '@/components/ui/GoogleLogo';
 import { InputField } from '@/components/ui/InputField';
 import { haptics } from '@/services/haptics';
 import { getSupabaseOAuthUrl } from '@/services/supabaseSync';
@@ -207,7 +207,7 @@ export default function LoginScreen() {
                   title="Continuar com Google"
                   variant="secondary"
                   onPress={handleGoogleLogin}
-                  icon={<Globe size={17} color={colors.textPrimary} />}
+                  icon={<GoogleLogo size={18} />}
                 />
               </View>
             </Card>

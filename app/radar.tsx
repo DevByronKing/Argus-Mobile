@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ExternalLink, MapPin, Search, Target } from 'lucide-react-native';
+import { ExternalLink, MapPin, RefreshCw, Search, Target } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +19,7 @@ import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { CONCURSOS_RADAR_DATA } from '@/lib/data/concursos';
 import type { ConcursoRadarItem, ConcursoStatus } from '@/lib/types';
+import { radarApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
@@ -42,13 +43,37 @@ export default function RadarScreen() {
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('todos');
+  const [radarItems, setRadarItems] = useState<ConcursoRadarItem[]>(
+    CONCURSOS_RADAR_DATA
+  );
+  const [catalogSource, setCatalogSource] = useState<'supabase' | 'fallback'>(
+    'fallback'
+  );
+  const [loadingFeed, setLoadingFeed] = useState(false);
   const [selectedJob, setSelectedJob] = useState<ConcursoRadarItem | null>(
     null
   );
 
+  const loadLiveRadar = useCallback(async () => {
+    setLoadingFeed(true);
+    try {
+      const res = await radarApi.fetchConcursos();
+      if (res.items.length > 0) {
+        setRadarItems(res.items);
+        setCatalogSource(res.source);
+      }
+    } finally {
+      setLoadingFeed(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLiveRadar();
+  }, [loadLiveRadar]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return CONCURSOS_RADAR_DATA.filter((item) => {
+    return radarItems.filter((item) => {
       if (statusFilter !== 'todos' && item.status !== statusFilter) {
         return false;
       }
@@ -59,7 +84,7 @@ export default function RadarScreen() {
         item.institution.toLowerCase().includes(q)
       );
     });
-  }, [query, statusFilter]);
+  }, [query, statusFilter, radarItems]);
 
   const handleSetAsTarget = (job: ConcursoRadarItem) => {
     haptics.notifySuccess();
@@ -82,6 +107,37 @@ export default function RadarScreen() {
         />
 
         <View style={styles.controls}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Badge
+              label={
+                catalogSource === 'supabase'
+                  ? 'AO VIVO • SUPABASE'
+                  : 'CACHE OFFLINE'
+              }
+              tone={catalogSource === 'supabase' ? 'green' : 'amber'}
+              hasDot
+            />
+            <Button
+              title={loadingFeed ? 'Sincronizando...' : 'Atualizar Feed'}
+              variant="secondary"
+              compact
+              fullWidth={false}
+              loading={loadingFeed}
+              onPress={() => {
+                haptics.tapLight();
+                loadLiveRadar();
+              }}
+              icon={<RefreshCw size={13} color={colors.textPrimary} />}
+            />
+          </View>
+
           <View
             style={[
               styles.searchWrap,

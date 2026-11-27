@@ -1,5 +1,6 @@
 import { ALL_OFFICIAL_QUESTIONS } from '@/lib/questions';
 import type {
+  ConcursoRadarItem,
   DiscursiveEvaluation,
   ExamNotice,
   Question,
@@ -286,6 +287,32 @@ export const aiApi = {
 };
 
 export const editalApi = {
+  async fetchGlobalEditais(): Promise<{
+    editais: ExamNotice[];
+    source: 'supabase' | 'fallback';
+  }> {
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        source?: 'supabase' | 'fallback';
+        editais?: ExamNotice[];
+      }>('/api/edital', {
+        method: 'GET',
+        skipAuth: true,
+        timeoutMs: 8000,
+      });
+      if (Array.isArray(res?.editais) && res.editais.length > 0) {
+        return {
+          editais: res.editais,
+          source: res.source === 'supabase' ? 'supabase' : 'fallback',
+        };
+      }
+    } catch {
+      // Fallback offline garantido
+    }
+    return { editais: [], source: 'fallback' };
+  },
+
   async parseEdital(payload: {
     examTitle: string;
     role: string;
@@ -301,6 +328,52 @@ export const editalApi = {
       }
     );
     return res.data;
+  },
+};
+
+export const radarApi = {
+  async fetchConcursos(params?: {
+    status?: string;
+    category?: string;
+    q?: string;
+  }): Promise<{
+    items: ConcursoRadarItem[];
+    source: 'supabase' | 'fallback';
+    updatedAt?: string;
+  }> {
+    try {
+      const query = new URLSearchParams();
+      if (params?.status && params.status !== 'todos') {
+        query.set('status', params.status);
+      }
+      if (params?.category && params.category !== 'todas') {
+        query.set('category', params.category);
+      }
+      if (params?.q) {
+        query.set('q', params.q);
+      }
+      const qs = query.toString();
+      const res = await apiFetch<{
+        success: boolean;
+        source?: 'supabase' | 'fallback';
+        updatedAt?: string;
+        items?: ConcursoRadarItem[];
+      }>(`/api/radar${qs ? `?${qs}` : ''}`, {
+        method: 'GET',
+        skipAuth: true,
+        timeoutMs: 8000,
+      });
+      if (Array.isArray(res?.items) && res.items.length > 0) {
+        return {
+          items: res.items,
+          source: res.source === 'supabase' ? 'supabase' : 'fallback',
+          updatedAt: res.updatedAt,
+        };
+      }
+    } catch {
+      // Fallback offline garantido
+    }
+    return { items: [], source: 'fallback' };
   },
 };
 

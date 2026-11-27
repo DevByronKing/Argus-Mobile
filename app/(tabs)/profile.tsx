@@ -77,6 +77,7 @@ export default function ProfileTab() {
 
   const [onlineStatus, setOnlineStatus] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
+  const [testingNotif, setTestingNotif] = useState<boolean>(false);
   const [syncNote, setSyncNote] = useState<string>('');
   const [prefNotice, setPrefNotice] = useState<string | null>(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState<boolean>(false);
@@ -144,6 +145,26 @@ export default function ProfileTab() {
     }
     await notificationsService.cancelReminders();
     setDailyReminder(false, 19);
+  };
+
+  const handleTestNotification = async () => {
+    haptics.tapLight();
+    setPrefNotice(null);
+    setTestingNotif(true);
+    try {
+      const res = await notificationsService.sendTestNotification(5);
+      if (res.ok) {
+        setPrefNotice(
+          'Notificação de teste agendada para daqui a 5 segundos! Deixe o celular ligado ou minimize o app para ver o banner.'
+        );
+      } else {
+        setPrefNotice(
+          res.reason || 'Não foi possível disparar a notificação de teste.'
+        );
+      }
+    } finally {
+      setTestingNotif(false);
+    }
   };
 
   const handleToggleBiometric = async (value: boolean) => {
@@ -417,6 +438,18 @@ export default function ProfileTab() {
                   true: colors.accentPrimary,
                 }}
                 thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <View style={{ marginTop: 8 }}>
+              <Button
+                title="Testar Notificação (5s)"
+                variant="secondary"
+                compact
+                fullWidth={false}
+                loading={testingNotif}
+                onPress={handleTestNotification}
+                icon={<Bell size={14} color={colors.accentPrimary} />}
               />
             </View>
 

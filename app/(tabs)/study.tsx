@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -22,6 +22,7 @@ import {
   Layers,
   Lock,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Target,
@@ -76,8 +77,12 @@ export default function StudyTab() {
 
   const activeExam = useStudyStore((s) => s.activeExam);
   const customExams = useStudyStore((s) => s.customExams);
+  const globalCatalogExams = useStudyStore((s) => s.globalCatalogExams || []);
+  const catalogSource = useStudyStore((s) => s.catalogSource || 'offline');
   const setActiveExam = useStudyStore((s) => s.setActiveExam);
   const addCustomExam = useStudyStore((s) => s.addCustomExam);
+  const syncGlobalCatalog = useStudyStore((s) => s.syncGlobalCatalog);
+  const [syncingCatalog, setSyncingCatalog] = useState(false);
   const topicStats = useStudyStore((s) => s.topicStats || {});
   const studyCycleMethod = useStudyStore(
     (s) => s.studyCycleMethod || 'ciclo_meirelles'
@@ -144,10 +149,29 @@ export default function StudyTab() {
     return schedule[selectedDayIdx] ? [schedule[selectedDayIdx]] : schedule;
   }, [schedule, selectedDayIdx]);
 
-  const allSelectableExams = useMemo(
-    () => [...customExams, ...INITIAL_EXAMS],
-    [customExams]
-  );
+  useEffect(() => {
+    syncGlobalCatalog().catch(() => {});
+  }, [syncGlobalCatalog]);
+
+  const handleManualCatalogSync = async () => {
+    haptics.tapLight();
+    setSyncingCatalog(true);
+    try {
+      await syncGlobalCatalog();
+    } finally {
+      setSyncingCatalog(false);
+    }
+  };
+
+  const allSelectableExams = useMemo(() => {
+    const map = new Map<string, typeof activeExam>();
+    [...customExams, ...globalCatalogExams, ...INITIAL_EXAMS].forEach((ex) => {
+      if (!map.has(ex.id)) {
+        map.set(ex.id, ex);
+      }
+    });
+    return Array.from(map.values());
+  }, [customExams, globalCatalogExams]);
 
   const filteredLaws = useMemo(() => {
     const q = lawSearch.trim().toLowerCase();
@@ -913,9 +937,24 @@ export default function StudyTab() {
         <Modal visible={pickerModalOpen} animationType="slide" transparent>
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                Definir Edital Principal
-              </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                  Definir Edital Principal
+                </Text>
+                <Badge
+                  label={catalogSource === 'live' ? 'AO VIVO' : 'OFFLINE'}
+                  tone={catalogSource === 'live' ? 'green' : 'neutral'}
+                  hasDot
+                />
+              </View>
+              <Button
+                title={syncingCatalog ? 'Sincronizando...' : 'Atualizar Catálogo'}
+                variant="secondary"
+                compact
+                loading={syncingCatalog}
+                onPress={handleManualCatalogSync}
+                icon={<RefreshCw size={14} color={colors.accentPrimary} />}
+              />
               <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 8 }}>
                 {allSelectableExams.map((ex) => {
                   const current = ex.id === activeExam.id;
