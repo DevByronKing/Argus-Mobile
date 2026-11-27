@@ -98,8 +98,8 @@ export default function HomeTab() {
       route: '/simulator',
     },
     {
-      title: 'Provas Oficiais',
-      sub: 'Cebraspe 1x1 & FGV',
+      title: 'Simulados Crono',
+      sub: 'Cebraspe 1x1, FGV & Ao Vivo',
       icon: Timer,
       color: colors.accentAmber,
       bg: colors.accentAmberSoft,

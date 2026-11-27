@@ -168,11 +168,6 @@ export const authApi = {
       }
     );
   },
-
-  getGoogleOAuthUrl(): string {
-    const redirectTo = encodeURIComponent('argus-app://auth/callback');
-    return `${API_BASE_URL}/api/auth/google?redirect_to=${redirectTo}`;
-  },
 };
 
 export const questionsApi = {

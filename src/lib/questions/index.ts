@@ -1,9 +1,9 @@
-import { Question } from '../types';
-import { CEBRASPE_QUESTIONS } from './cebraspeQuestions';
-import { FGV_QUESTIONS } from './fgvQuestions';
-import { FCC_QUESTIONS } from './fccQuestions';
-import { VUNESP_QUESTIONS } from './vunespQuestions';
-import { CESGRANRIO_QUESTIONS } from './cesgranrioQuestions';
+import type { Question } from '../types';
+import { CEBRASPE_QUESTIONS } from './cebraspeQuestions.ts';
+import { CESGRANRIO_QUESTIONS } from './cesgranrioQuestions.ts';
+import { FCC_QUESTIONS } from './fccQuestions.ts';
+import { FGV_QUESTIONS } from './fgvQuestions.ts';
+import { VUNESP_QUESTIONS } from './vunespQuestions.ts';
 
 export {
   CEBRASPE_QUESTIONS,

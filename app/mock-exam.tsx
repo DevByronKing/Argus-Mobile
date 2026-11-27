@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -33,6 +34,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { StatBar } from '@/components/ui/StatBar';
 import {
   MOCK_FULL_EXAMS,
+  buildLiveSupabaseExams,
   buildSprintMockExam,
 } from '@/lib/data/mockExams';
 import {
@@ -47,6 +49,7 @@ import type {
   MockExamResult,
   Question,
 } from '@/lib/types';
+import { questionsApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
@@ -92,6 +95,8 @@ export default function MockExamScreen() {
     'select'
   );
   const [bancaFilter, setBancaFilter] = useState<string>('Todas');
+  const [liveExams, setLiveExams] = useState<MockExam[]>([]);
+  const [loadingLiveExams, setLoadingLiveExams] = useState<boolean>(true);
   const [selectedExam, setSelectedExam] = useState<MockExam>(MOCK_FULL_EXAMS[0]);
   const [answers, setAnswers] = useState<Record<string, MockExamAnswer>>({});
   const [eliminatedMap, setEliminatedMap] = useState<Record<string, string[]>>({});
@@ -106,6 +111,33 @@ export default function MockExamScreen() {
   );
 
   const finishRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await questionsApi.fetchQuestions({ limit: 500 });
+        if (!mounted) return;
+        if (res.source === 'api' && res.questions.length > 0) {
+          setLiveExams(buildLiveSupabaseExams(res.questions));
+        }
+      } catch {
+        // Fallback local já disponível
+      } finally {
+        if (mounted) setLoadingLiveExams(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const filteredLiveExams = useMemo(() => {
+    if (bancaFilter === 'Todas') return liveExams;
+    return liveExams.filter(
+      (ex) => ex.banca.toLowerCase() === bancaFilter.toLowerCase()
+    );
+  }, [liveExams, bancaFilter]);
 
   const filteredExams = useMemo(() => {
     if (bancaFilter === 'Todas') return MOCK_FULL_EXAMS;
@@ -928,7 +960,10 @@ export default function MockExamScreen() {
                       { color: colors.accentGreen },
                     ]}
                   >
-                    Gabarito Oficial: {rightOpt?.text}
+                    {selectedExam.isOfficialPastExam
+                      ? 'Gabarito Oficial:'
+                      : 'Gabarito Comentado:'}{' '}
+                    {rightOpt?.text}
                   </Text>
                   <Text
                     style={[
@@ -943,7 +978,7 @@ export default function MockExamScreen() {
             })}
 
             <Button
-              title="Voltar ao Catálogo de Provas"
+              title="Voltar ao Catálogo de Simulados"
               variant="secondary"
               onPress={() => setViewMode('select')}
             />
@@ -957,8 +992,8 @@ export default function MockExamScreen() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
-          title="Simulados & Provas Oficiais"
-          subtitle="Cronômetro real, Folha de Respostas e Corte Cebraspe/FGV"
+          title="Simulados Cronometrados"
+          subtitle="Banco oficial ao vivo + cadernos auditados por banca"
           showBack
         />
 
@@ -1041,13 +1076,98 @@ export default function MockExamScreen() {
             })}
           </View>
 
+          {loadingLiveExams ? (
+            <Card style={styles.historyBanner}>
+              <View style={styles.rowGap}>
+                <ActivityIndicator size="small" color={colors.accentPrimary} />
+                <Text style={[styles.histSub, { color: colors.textSecondary }]}>
+                  Verificando cadernos homologados no servidor Argus (Supabase)...
+                </Text>
+              </View>
+            </Card>
+          ) : filteredLiveExams.length > 0 ? (
+            <View style={{ gap: 10 }}>
+              <View style={styles.rowBetween}>
+                <Text
+                  style={[styles.sectionTitle, { color: colors.textPrimary }]}
+                >
+                  Banco Oficial do Servidor (Supabase Ao Vivo)
+                </Text>
+                <Badge label="OFICIAL • AO VIVO" tone="green" hasDot />
+              </View>
+
+              {filteredLiveExams.map((exam) => (
+                <Card key={exam.id} elevated active style={styles.examCard}>
+                  <View style={styles.rowBetween}>
+                    <Badge
+                      label={`${exam.banca} • ${exam.examYear || 2024}`}
+                      tone="brand"
+                    />
+                    <Badge
+                      label={
+                        exam.scoringRule === 'cebraspe_uma_anula_uma'
+                          ? '1 ERRADA ANULA 1'
+                          : 'OFICIAL HOMOLOGADA'
+                      }
+                      tone="green"
+                    />
+                  </View>
+
+                  <Text
+                    style={[styles.examTitle, { color: colors.textPrimary }]}
+                  >
+                    {exam.title}
+                  </Text>
+                  <Text
+                    style={[styles.examDesc, { color: colors.textSecondary }]}
+                  >
+                    {exam.description}
+                  </Text>
+
+                  <View
+                    style={[
+                      styles.cutoffBox,
+                      { backgroundColor: colors.bgElevated },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.cutoffText,
+                        { color: colors.accentPrimary },
+                      ]}
+                    >
+                      ⏱ {exam.durationMinutes} min • {exam.totalQuestions}{' '}
+                      {exam.totalQuestions === 1 ? 'item oficial' : 'itens oficiais'} •
+                      Corte Ref.: {exam.estimatedCutoffScore}%
+                    </Text>
+                  </View>
+
+                  <Button
+                    title="Abrir Caderno Oficial"
+                    compact
+                    onPress={() => startExam(exam)}
+                  />
+                </Card>
+              ))}
+            </View>
+          ) : null}
+
+          <View style={{ gap: 4, marginTop: 4 }}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Simulados Auditados por Banca & Órgão
+            </Text>
+            <Text style={[styles.histSub, { color: colors.textMuted }]}>
+              Recortes temáticos no estilo de cada banca. Para cadernos integrais de 120 questões, importe a prova oficial pelo Painel Admin.
+            </Text>
+          </View>
+
           {filteredExams.map((exam) => {
             const locked = !exam.isFreeDemo && !hasActivePlan;
             return (
               <Card key={exam.id} elevated style={styles.examCard}>
                 <View style={styles.rowBetween}>
                   <Badge
-                    label={`${exam.banca} • ${exam.examYear || 2026}`}
+                    label={`${exam.banca} • Estilo ${exam.institution}`}
                     tone="brand"
                   />
                   <Badge
@@ -1087,15 +1207,15 @@ export default function MockExamScreen() {
                     style={[styles.cutoffText, { color: colors.accentPrimary }]}
                   >
                     ⏱ {exam.durationMinutes} min • {exam.totalQuestions}{' '}
-                    questões • Corte Histórico: {exam.estimatedCutoffScore}%
+                    questões • Meta de Referência: {exam.estimatedCutoffScore}%
                   </Text>
                 </View>
 
                 <Button
                   title={
                     locked
-                      ? 'Desbloquear Caderno Oficial'
-                      : 'Iniciar Prova Cronometrada'
+                      ? 'Desbloquear Simulado'
+                      : 'Iniciar Simulado Cronometrado'
                   }
                   variant={locked ? 'secondary' : 'primary'}
                   compact

@@ -25,8 +25,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
-import { authApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
+import { getSupabaseOAuthUrl } from '@/services/supabaseSync';
 import { useAuthStore } from '@/store/useAuthStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
@@ -71,12 +71,20 @@ export default function LoginScreen() {
   const handleGoogleLogin = async () => {
     setError(null);
     try {
+      const oauthUrl = await getSupabaseOAuthUrl('argus-app://auth/callback');
+      if (!oauthUrl) {
+        setError(
+          'Login com Google requer EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY no .env.local. Entre com E-mail e Senha ou use o Modo Visitante.'
+        );
+        return;
+      }
+
       const result = await WebBrowser.openAuthSessionAsync(
-        authApi.getGoogleOAuthUrl(),
+        oauthUrl,
         'argus-app://auth/callback'
       );
       if (result.type === 'success' && result.url) {
-        const match = result.url.match(/(?:access_token|token)=([^&]+)/);
+        const match = result.url.match(/[#?&](?:access_token|token)=([^&]+)/);
         if (match?.[1]) {
           await handleOAuthToken(decodeURIComponent(match[1]));
           haptics.notifySuccess();

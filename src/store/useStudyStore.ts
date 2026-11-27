@@ -9,6 +9,7 @@ import {
 } from '@/lib/data/initialData';
 import { INITIAL_MISTAKES } from '@/lib/data/mockExams';
 import { calculateNextReview, type SM2Quality } from '@/lib/sm2';
+import { generateUuidV4 } from '@/lib/uuid';
 import type {
   CopilotMessage,
   DailyMission,
@@ -212,7 +213,7 @@ export const useStudyStore = create<StudyState>()(
           flashcards: [
             {
               ...card,
-              id: `fc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              id: generateUuidV4(),
               repetitions: 0,
               easeFactor: 2.5,
               intervalDays: 1,
@@ -223,10 +224,9 @@ export const useStudyStore = create<StudyState>()(
 
       addFlashcardsBatch: (cards) =>
         set((state) => {
-          const now = Date.now();
-          const created: Flashcard[] = cards.map((c, idx) => ({
+          const created: Flashcard[] = cards.map((c) => ({
             ...c,
-            id: `fc-batch-${now}-${idx}`,
+            id: generateUuidV4(),
             repetitions: 0,
             easeFactor: 2.5,
             intervalDays: 1,

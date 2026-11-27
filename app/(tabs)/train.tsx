@@ -146,7 +146,7 @@ export default function TrainTab() {
                   <Text
                     style={[styles.moduleTitle, { color: colors.textPrimary }]}
                   >
-                    Provas Oficiais & Simulados
+                    Simulados Cronometrados
                   </Text>
                   <Badge
                     label={`${MOCK_FULL_EXAMS.length} cadernos`}
@@ -156,7 +156,7 @@ export default function TrainTab() {
                 <Text
                   style={[styles.moduleSub, { color: colors.textSecondary }]}
                 >
-                  Cronômetro real, Folha de Respostas e penalidade Cebraspe (1 errada anula 1 certa).
+                  Banco oficial ao vivo + cadernos auditados por órgão, Folha de Respostas e penalidade Cebraspe 1x1.
                 </Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} />

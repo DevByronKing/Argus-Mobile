@@ -6,6 +6,7 @@ import type {
   StudentProfile,
   UserMetrics,
 } from '@/lib/types';
+import { isValidUuid } from '@/lib/uuid';
 import { API_BASE_URL } from './api';
 
 const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
@@ -32,6 +33,31 @@ function getSupabaseClient(): SupabaseClient | null {
     });
   }
   return supabaseInstance;
+}
+
+export async function getSupabaseOAuthUrl(
+  redirectTo: string = 'argus-app://auth/callback'
+): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'consent',
+        },
+      },
+    });
+    if (error || !data?.url) return null;
+    return data.url;
+  } catch {
+    return null;
+  }
 }
 
 export interface SyncStatusSummary {
@@ -85,7 +111,12 @@ export const supabaseSyncService = {
       };
     }
 
-    if (!client || !params.userId || params.userId === 'demo-student') {
+    if (
+      !client ||
+      !params.userId ||
+      params.userId === 'demo-student' ||
+      !isValidUuid(params.userId)
+    ) {
       return {
         online: true,
         cloudConfigured: Boolean(client),
@@ -98,8 +129,12 @@ export const supabaseSyncService = {
     let syncedItems = 0;
 
     try {
-      if (params.mistakes.length > 0) {
-        const mistakeRecords = params.mistakes.map((m) => ({
+      // A tabela public.mistakes_notebook exige question_id UUID válida; filtra itens locais de seed
+      const uuidMistakes = params.mistakes.filter((m) =>
+        isValidUuid(m.question?.id)
+      );
+      if (uuidMistakes.length > 0) {
+        const mistakeRecords = uuidMistakes.map((m) => ({
           id: m.id,
           user_id: params.userId,
           question_id: m.question.id,
@@ -114,8 +149,10 @@ export const supabaseSyncService = {
         if (!error) syncedItems += mistakeRecords.length;
       }
 
-      if (params.flashcards.length > 0) {
-        const cardRecords = params.flashcards.map((f) => ({
+      // A tabela public.flashcards exige id UUID válido
+      const uuidFlashcards = params.flashcards.filter((f) => isValidUuid(f.id));
+      if (uuidFlashcards.length > 0) {
+        const cardRecords = uuidFlashcards.map((f) => ({
           id: f.id,
           user_id: params.userId,
           subject_name: f.subjectName,

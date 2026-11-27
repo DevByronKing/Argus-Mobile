@@ -13,7 +13,12 @@ import {
   PSYCHOMETRIC_DISTRACTORS,
 } from '../data/psychometrics.ts';
 import { INITIAL_MICRO_SUMMARIES } from '../data/summaries.ts';
-import type { ExamNotice, UserMetrics } from '../types.ts';
+import {
+  MOCK_FULL_EXAMS,
+  buildLiveSupabaseExams,
+} from '../data/mockExams.ts';
+import { generateUuidV4, isValidUuid } from '../uuid.ts';
+import type { ExamNotice, Question, UserMetrics } from '../types.ts';
 
 test('calculateExamScore applies Cebraspe 1-wrong-cancels-1-right and blank = 0 penalty', () => {
   const result = calculateExamScore({
@@ -176,4 +181,89 @@ test('psychometrics and smart summaries catalogs are populated and valid', () =>
     const sum = profile.distractorDistribution.reduce((acc, d) => acc + d.percentage, 0);
     assert.equal(sum, 100);
   }
+});
+
+test('MOCK_FULL_EXAMS enforces strict per-institution question purity and honest non-official labeling', () => {
+  assert.equal(MOCK_FULL_EXAMS.length, 9);
+
+  const checkInst = (id: string, predicate: (instLower: string) => boolean) => {
+    const exam = MOCK_FULL_EXAMS.find((e) => e.id === id);
+    assert.ok(exam, `Missing exam ${id}`);
+    assert.equal(exam.isOfficialPastExam, false);
+    assert.ok(!exam.title.toLowerCase().includes('prova oficial'));
+    assert.ok(exam.questions.length > 0, `Empty exam ${id}`);
+    for (const q of exam.questions) {
+      assert.ok(
+        predicate(q.institution.trim().toLowerCase()),
+        `Contaminated question ${q.id} (institution=${q.institution}) inside ${id}`
+      );
+    }
+  };
+
+  checkInst('sim-pf-cebraspe', (inst) => inst === 'pf' || inst.includes('polícia federal'));
+  checkInst('sim-rfb-fgv', (inst) => inst.includes('receita federal'));
+  checkInst('sim-oab-fgv', (inst) => inst.includes('oab'));
+  checkInst('sim-prf-cebraspe', (inst) => inst === 'prf');
+  checkInst('sim-inss-cebraspe', (inst) => inst === 'inss');
+  checkInst('sim-tjsp-vunesp', (inst) => inst.includes('tj-sp'));
+  checkInst('sim-trt-fcc', (inst) => inst.includes('trt'));
+  checkInst('sim-caixa-cesgranrio', (inst) => inst.includes('caixa'));
+  checkInst('sim-bb-cesgranrio', (inst) => inst.includes('banco do brasil'));
+});
+
+test('buildLiveSupabaseExams groups real Supabase questions by banca and institution', () => {
+  const sample: Question[] = [
+    {
+      id: '2f9f4f39-cca4-426f-b4e0-08d6b18bfe3d',
+      subjectId: 'sub-adm',
+      subjectName: 'Direito Administrativo',
+      topicId: 'top-1',
+      topicName: 'Improbidade',
+      banca: 'Cebraspe',
+      year: 2024,
+      institution: 'Polícia Federal',
+      statement: 'Enunciado PF',
+      options: [
+        { id: 'c', text: 'CERTO', isCorrect: true },
+        { id: 'e', text: 'ERRADO', isCorrect: false },
+      ],
+      explanation: 'Exp',
+      lawArticles: [],
+      cognitiveAnalysis: { commonTrap: '', keyConcept: '', bancaTendency: '' },
+    },
+    {
+      id: '7e53f2f9-a44c-4ab1-9f2b-11a76d2c1b01',
+      subjectId: 'sub-eti',
+      subjectName: 'Ética',
+      topicId: 'top-2',
+      topicName: 'Incompatibilidade',
+      banca: 'FGV',
+      year: 2024,
+      institution: 'OAB',
+      statement: 'Enunciado OAB',
+      options: [
+        { id: 'a', text: 'A', isCorrect: true },
+        { id: 'b', text: 'B', isCorrect: false },
+      ],
+      explanation: 'Exp',
+      lawArticles: [],
+      cognitiveAnalysis: { commonTrap: '', keyConcept: '', bancaTendency: '' },
+    },
+  ];
+
+  const liveExams = buildLiveSupabaseExams(sample);
+  assert.equal(liveExams.length, 2);
+  const pf = liveExams.find((e) => e.institution === 'Polícia Federal');
+  assert.ok(pf);
+  assert.equal(pf.isOfficialPastExam, true);
+  assert.equal(pf.scoringRule, 'cebraspe_uma_anula_uma');
+  assert.equal(pf.totalQuestions, 1);
+});
+
+test('UUID helpers validate RFC 4122 UUIDs and reject local string IDs', () => {
+  const generated = generateUuidV4();
+  assert.equal(isValidUuid(generated), true);
+  assert.equal(isValidUuid('2f9f4f39-cca4-426f-b4e0-08d6b18bfe3d'), true);
+  assert.equal(isValidUuid('fc-1'), false);
+  assert.equal(isValidUuid('q-pf-7'), false);
 });
