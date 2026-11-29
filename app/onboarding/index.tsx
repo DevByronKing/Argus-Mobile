@@ -7,8 +7,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Check,
@@ -21,12 +21,15 @@ import {
   Sun,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import {
+  GuardianCinematicStage,
+  GuardianThumbDock,
+} from '@/components/GuardianCinematicStage';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { StatBar } from '@/components/ui/StatBar';
 import { GUARDIAN_ANIMALS, getGuardianById } from '@/lib/guardians';
 import {
   BANCAS_LIST,
@@ -220,59 +223,77 @@ export default function OnboardingScreen() {
 
   const careerLabel =
     CAREER_OPTIONS.find((c) => c.id === targetCareer)?.label || 'Carreira';
+  const isCinematicStep = step === 4;
 
-  return (
-    <AmbientCanvas>
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.topBar}>
-          <View style={styles.topRow}>
-            {step > 1 ? (
-              <Pressable
-                onPress={goBack}
-                style={[
-                  styles.iconBtn,
-                  {
+  const content = (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.topBar}>
+        <View style={styles.topRow}>
+          {step > 1 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Voltar etapa"
+              hitSlop={8}
+              onPress={goBack}
+              style={[
+                styles.iconBtn,
+                isCinematicStep
+                  ? styles.cinematicIconBtn
+                  : {
+                      backgroundColor: colors.bgSurface,
+                      borderColor: colors.borderStrong,
+                    },
+              ]}
+            >
+              <ChevronLeft
+                size={20}
+                color={isCinematicStep ? '#FFFFFF' : colors.textPrimary}
+              />
+            </Pressable>
+          ) : (
+            <View style={styles.backPlaceholder} />
+          )}
+
+          <Badge
+            label={`Anamnese Cognitiva • ${step}/${TOTAL_STEPS}`}
+            tone={isCinematicStep ? 'onDark' : 'brand'}
+            hasDot
+          />
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+            hitSlop={8}
+            onPress={() => {
+              haptics.tapLight();
+              toggleTheme();
+            }}
+            style={[
+              styles.iconBtn,
+              isCinematicStep
+                ? styles.cinematicIconBtn
+                : {
                     backgroundColor: colors.bgSurface,
                     borderColor: colors.borderStrong,
                   },
-                ]}
-              >
-                <ChevronLeft size={20} color={colors.textPrimary} />
-              </Pressable>
+            ]}
+          >
+            {isDark || isCinematicStep ? (
+              <Sun size={16} color={isCinematicStep ? '#38BDF8' : '#FBBF24'} />
             ) : (
-              <View style={styles.backPlaceholder} />
+              <Moon size={16} color="#2563EB" />
             )}
-
-            <Badge
-              label={`Anamnese Cognitiva • ${step}/${TOTAL_STEPS}`}
-              tone="brand"
-              hasDot
-            />
-
-            <Pressable
-              onPress={() => {
-                haptics.tapLight();
-                toggleTheme();
-              }}
-              style={[
-                styles.iconBtn,
-                {
-                  backgroundColor: colors.bgSurface,
-                  borderColor: colors.borderStrong,
-                },
-              ]}
-            >
-              {isDark ? (
-                <Sun size={16} color="#FBBF24" />
-              ) : (
-                <Moon size={16} color="#2563EB" />
-              )}
-            </Pressable>
-          </View>
-          <ProgressBar
-            value={(step / TOTAL_STEPS) * 100}
-            color={colors.accentPrimary}
-            height={6}
+          </Pressable>
+        </View>
+        <ProgressBar
+          value={(step / TOTAL_STEPS) * 100}
+          color={
+            isCinematicStep ? selectedGuardian.accentColor : colors.accentPrimary
+          }
+          trackColor={
+            isCinematicStep ? 'rgba(255, 255, 255, 0.14)' : undefined
+          }
+          height={6}
           />
         </View>
 
@@ -578,142 +599,18 @@ export default function OnboardingScreen() {
 
           {step === 4 && (
             <View style={styles.section}>
-              <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Guardião Cognitivo
-              </Text>
-              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Toque nos avatares abaixo para inspecionar cada arquétipo e escolher seu guardião contra a banca {targetBanca}.
-              </Text>
-
-              {/* Faixa horizontal rápida de seleção com 7 Guardiões */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.avatarStrip}
-              >
-                {GUARDIAN_ANIMALS.map((g) => {
-                  const isSelected = guardianId === g.id;
-                  const isRec = recommendedGuardianId === g.id;
-                  return (
-                    <Pressable
-                      key={g.id}
-                      onPress={() => {
-                        haptics.tapLight();
-                        setGuardianId(g.id);
-                      }}
-                      style={[
-                        styles.avatarPill,
-                        {
-                          backgroundColor: isSelected
-                            ? colors.accentPrimarySoft
-                            : colors.bgSurface,
-                          borderColor: isSelected
-                            ? colors.accentPrimary
-                            : colors.borderStrong,
-                        },
-                      ]}
-                    >
-                      <Image source={g.image} style={styles.stripImg} />
-                      <Text
-                        style={[
-                          styles.stripName,
-                          {
-                            color: isSelected
-                              ? colors.accentPrimary
-                              : colors.textPrimary,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {g.name.split(' ')[0]}
-                      </Text>
-                      {isRec ? (
-                        <View style={styles.recDot}>
-                          <Text style={styles.recDotText}>IDEAL</Text>
-                        </View>
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Palco Hero em Grande Destaque para o Guardião Selecionado */}
-              <Card hero variant="passport" style={styles.heroGuardianCard}>
-                <LinearGradient
-                  colors={GUARDIAN_GRADIENTS[selectedGuardian.id]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.heroPortraitStage}
-                >
-                  <View style={styles.heroBadgeTop}>
-                    <Badge
-                      label={selectedGuardian.archetype}
-                      tone="onDark"
-                      hasDot
-                    />
-                    {recommendedGuardianId === selectedGuardian.id ? (
-                      <Badge
-                        label={`Recomendado • ${targetBanca}`}
-                        tone="green"
-                      />
-                    ) : null}
-                  </View>
-
-                  <View style={styles.heroPortraitFrame}>
-                    <Image
-                      source={selectedGuardian.image}
-                      style={styles.heroPortraitImg}
-                      resizeMode="cover"
-                    />
-                  </View>
-
-                  <Text style={styles.heroGuardianTitle}>
-                    {selectedGuardian.emoji} {selectedGuardian.name}
-                  </Text>
-                  <Text style={styles.heroGuardianSuper}>
-                    {selectedGuardian.superpower}
-                  </Text>
-                </LinearGradient>
-
-                <Text
-                  style={[
-                    styles.guardianQuote,
-                    { color: '#E2E8F0', textAlign: 'center' },
-                  ]}
-                >
-                  "{selectedGuardian.motto}"
+              <View style={styles.cinematicHead}>
+                <Text style={styles.cinematicTitle}>Guardião Cognitivo</Text>
+                <Text style={styles.cinematicSub}>
+                  Escolha seu aliado estratégico contra a banca {targetBanca}
                 </Text>
+              </View>
 
-                <View style={styles.statsBox}>
-                  <StatBar
-                    label="Foco"
-                    value={selectedGuardian.stats.foco}
-                    color={selectedGuardian.accentColor}
-                  />
-                  <StatBar
-                    label="Velocidade"
-                    value={selectedGuardian.stats.velocidade}
-                    color="#38BDF8"
-                  />
-                  <StatBar
-                    label="Resiliência"
-                    value={selectedGuardian.stats.resiliencia}
-                    color="#34D399"
-                  />
-                  <StatBar
-                    label="Estratégia"
-                    value={selectedGuardian.stats.estrategia}
-                    color="#818CF8"
-                  />
-                </View>
-
-                <View style={styles.verdictNote}>
-                  <ShieldCheck size={18} color="#34D399" />
-                  <Text style={styles.verdictText}>
-                    {selectedGuardian.bonus}
-                  </Text>
-                </View>
-              </Card>
+              <GuardianCinematicStage
+                guardian={selectedGuardian}
+                isRecommended={recommendedGuardianId === selectedGuardian.id}
+                targetBanca={targetBanca}
+              />
             </View>
           )}
 
@@ -794,15 +691,35 @@ export default function OnboardingScreen() {
         <View
           style={[
             styles.bottomBar,
-            {
-              borderTopColor: colors.borderSubtle,
-              backgroundColor: colors.bgSurface,
-            },
+            isCinematicStep
+              ? {
+                  borderTopColor: 'rgba(255, 255, 255, 0.10)',
+                  backgroundColor: '#080C14',
+                }
+              : {
+                  borderTopColor: colors.borderSubtle,
+                  backgroundColor: colors.bgSurface,
+                },
           ]}
         >
+          {isCinematicStep ? (
+            <GuardianThumbDock
+              selectedId={guardianId}
+              recommendedId={recommendedGuardianId}
+              onSelect={(id) => {
+                haptics.tapLight();
+                setGuardianId(id);
+              }}
+            />
+          ) : null}
+
           {step < TOTAL_STEPS ? (
             <Button
-              title="Continuar"
+              title={
+                isCinematicStep
+                  ? `Continuar com ${selectedGuardian.name.split(' ')[0]}`
+                  : 'Continuar'
+              }
               onPress={goNext}
               icon={<ChevronRight size={18} color="#FFFFFF" />}
             />
@@ -816,8 +733,18 @@ export default function OnboardingScreen() {
           )}
         </View>
       </SafeAreaView>
-    </AmbientCanvas>
   );
+
+  if (isCinematicStep) {
+    return (
+      <View style={styles.cinematicShell}>
+        <StatusBar style="light" />
+        {content}
+      </View>
+    );
+  }
+
+  return <AmbientCanvas>{content}</AmbientCanvas>;
 }
 
 const styles = StyleSheet.create({
@@ -829,14 +756,40 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   iconBtn: {
-    width: 35,
-    height: 35,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backPlaceholder: { width: 35, height: 35 },
+  cinematicShell: {
+    flex: 1,
+    backgroundColor: '#080C14',
+  },
+  cinematicIconBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  cinematicHead: {
+    alignItems: 'center',
+    gap: 2,
+    marginBottom: 2,
+  },
+  cinematicTitle: {
+    fontFamily: fonts.extrabold,
+    color: '#FFFFFF',
+    fontSize: 22,
+    letterSpacing: -0.4,
+    textAlign: 'center',
+  },
+  cinematicSub: {
+    fontFamily: fonts.medium,
+    color: '#94A3B8',
+    fontSize: fontSize.xs,
+    textAlign: 'center',
+  },
+  backPlaceholder: { width: 40, height: 40 },
   scroll: { padding: 16, paddingBottom: 32 },
   section: { gap: 14 },
   title: {
@@ -930,94 +883,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: '700',
   },
-  avatarStrip: {
-    gap: 10,
-    paddingVertical: 2,
-  },
-  avatarPill: {
-    width: 82,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    gap: 5,
-    position: 'relative',
-  },
-  stripImg: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-  },
-  stripName: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  recDot: {
-    position: 'absolute',
-    top: -4,
-    right: -2,
-    backgroundColor: '#059669',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 6,
-  },
-  recDotText: {
-    fontFamily: fonts.extrabold,
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '800',
-  },
-  heroGuardianCard: {
-    gap: 14,
-  },
-  heroPortraitStage: {
-    borderRadius: radius.lg,
-    padding: 16,
-    alignItems: 'center',
-    gap: 10,
-  },
-  heroBadgeTop: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  heroPortraitFrame: {
-    width: 196,
-    height: 196,
-    borderRadius: 32,
-    borderWidth: 2.5,
-    borderColor: 'rgba(255, 255, 255, 0.55)',
-    overflow: 'hidden',
-    backgroundColor: 'rgba(2, 6, 23, 0.4)',
-    marginVertical: 4,
-  },
-  heroPortraitImg: {
-    width: '100%',
-    height: '100%',
-  },
-  heroGuardianTitle: {
-    fontFamily: fonts.extrabold,
-    color: '#FFFFFF',
-    fontSize: fontSize.xxl,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  heroGuardianSuper: {
-    fontFamily: fonts.semibold,
-    color: '#E0F2FE',
-    fontSize: fontSize.xs,
-    textAlign: 'center',
-  },
-  guardianQuote: {
-    fontFamily: fonts.medium,
-    fontSize: fontSize.xs,
-    fontStyle: 'italic',
-  },
-  statsBox: { gap: 8 },
   passportCard: { gap: 16 },
   passportHeader: {
     flexDirection: 'row',
@@ -1086,7 +951,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bottomBar: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
     borderTopWidth: 1,
+    gap: 10,
   },
 });
