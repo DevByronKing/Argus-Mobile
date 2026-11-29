@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +11,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Award,
   BookOpen,
-  Calendar,
   Crosshair,
   Feather,
   Flame,
@@ -25,6 +23,7 @@ import {
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { ArgusTopBar } from '@/components/ArgusTopBar';
 import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
+import { HomeGuardianShowcase } from '@/components/HomeGuardianShowcase';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
@@ -33,11 +32,12 @@ import {
   evaluateAchievements,
 } from '@/lib/data/achievements';
 import { getGuardianById } from '@/lib/guardians';
+import { matchPopularTarget } from '@/lib/onboardingCatalog';
 import { getDueCards } from '@/lib/sm2';
+import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import {
-  GUARDIAN_GRADIENTS,
   fonts,
   fontSize,
   radius,
@@ -48,6 +48,7 @@ export default function HomeTab() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const profile = useAuthStore((s) => s.studentProfile);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
 
   const activeExam = useStudyStore((s) => s.activeExam);
   const metrics = useStudyStore((s) => s.metrics);
@@ -59,6 +60,11 @@ export default function HomeTab() {
   const guardian = useMemo(
     () => getGuardianById(profile.guardianAnimalId),
     [profile.guardianAnimalId]
+  );
+
+  const recommendedGuardianId = useMemo(
+    () => matchPopularTarget(profile.targetExamTitle)?.recommendedGuardian || guardian.id,
+    [profile.targetExamTitle, guardian.id]
   );
 
   const dueFlashcardsCount = useMemo(
@@ -183,72 +189,25 @@ export default function HomeTab() {
         <ArgusTopBar showExamContext />
 
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Passaporte Cognitivo (Dark Island igual ao Argus Web) */}
-          <Card
-            hero
-            variant="passport"
-            gradientColors={GUARDIAN_GRADIENTS[guardian.id]}
-            style={styles.passportCard}
-          >
-            <View style={styles.passportTop}>
-              <View style={styles.passportIdentity}>
-                <Image source={guardian.image} style={styles.avatar} />
-                <View style={styles.flex1}>
-                  <View style={styles.badgeRow}>
-                    <Badge
-                      label="Passaporte Cognitivo"
-                      tone="onDark"
-                      hasDot
-                    />
-                    <Pressable
-                      onPress={() => router.push('/achievements')}
-                      style={styles.xpPill}
-                    >
-                      <Trophy size={11} color="#FCD34D" />
-                      <Text style={styles.xpPillText}>
-                        Nv. {levelInfo.level} • {levelInfo.totalXp} XP
-                      </Text>
-                    </Pressable>
-                  </View>
-                  <Text style={styles.greeting}>
-                    {guardian.emoji} {profile.warName || profile.name}
-                  </Text>
-                  <Text style={styles.guardianSub}>
-                    {guardian.name} • {guardian.archetype}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.examBanner}>
-              <View style={styles.examBannerTop}>
-                <Text style={styles.examTitle} numberOfLines={1}>
-                  {activeExam.title}
-                </Text>
-                <View style={styles.daysChip}>
-                  <Calendar size={12} color="#FCD34D" />
-                  <Text style={styles.daysText}>
-                    {activeExam.daysRemaining}d
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.examRole}>
-                {activeExam.role} • {activeExam.salary}
-              </Text>
-
-              <View style={styles.progressBox}>
-                <View style={styles.progressHeader}>
-                  <Text style={styles.progressLabel}>Domínio do Edital</Text>
-                  <Text style={styles.progressValue}>{editalMastery}%</Text>
-                </View>
-                <ProgressBar
-                  value={editalMastery}
-                  color="#34D399"
-                  trackColor="rgba(255, 255, 255, 0.18)"
-                />
-              </View>
-            </View>
-          </Card>
+          {/* Passaporte Cognitivo (Palco Cinematográfico Obsidian) */}
+          <HomeGuardianShowcase
+            guardian={guardian}
+            recommendedId={recommendedGuardianId}
+            warName={profile.warName || profile.name}
+            level={levelInfo.level}
+            totalXp={levelInfo.totalXp}
+            examTitle={activeExam.title}
+            examRole={activeExam.role}
+            examSalary={activeExam.salary}
+            daysRemaining={activeExam.daysRemaining}
+            editalMastery={editalMastery}
+            onSelectGuardian={(id) => {
+              haptics.tapLight();
+              updateProfile({ guardianAnimalId: id });
+            }}
+            onPressAchievements={() => router.push('/achievements')}
+            onPressExamBanner={() => router.push('/(tabs)/study')}
+          />
 
           <GoogleAIEngineBadge variant="hero" />
 
@@ -461,118 +420,6 @@ export default function HomeTab() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { padding: 16, gap: 18, paddingBottom: 24 },
-  passportCard: { gap: 14 },
-  passportTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  passportIdentity: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 15,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.45)',
-  },
-  flex1: { flex: 1, gap: 2 },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  xpPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(251, 191, 36, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(252, 211, 77, 0.4)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-  },
-  xpPillText: {
-    fontFamily: fonts.extrabold,
-    color: '#FDE68A',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  greeting: {
-    fontFamily: fonts.extrabold,
-    color: '#FFFFFF',
-    fontSize: fontSize.lg,
-    fontWeight: '800',
-    marginTop: 4,
-  },
-  guardianSub: {
-    fontFamily: fonts.medium,
-    color: '#E2E8F0',
-    fontSize: fontSize.xs,
-  },
-  examBanner: {
-    backgroundColor: 'rgba(2, 6, 23, 0.42)',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    padding: 12,
-    gap: 6,
-  },
-  examBannerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  examTitle: {
-    flex: 1,
-    fontFamily: fonts.extrabold,
-    color: '#FFFFFF',
-    fontSize: fontSize.base,
-    fontWeight: '800',
-  },
-  daysChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(245, 158, 11, 0.22)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-  },
-  daysText: {
-    fontFamily: fonts.extrabold,
-    color: '#FCD34D',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  examRole: {
-    fontFamily: fonts.medium,
-    color: '#CBD5E1',
-    fontSize: fontSize.xs,
-  },
-  progressBox: { gap: 5, marginTop: 4 },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  progressLabel: {
-    fontFamily: fonts.semibold,
-    color: '#E2E8F0',
-    fontSize: 11,
-  },
-  progressValue: {
-    fontFamily: fonts.extrabold,
-    color: '#34D399',
-    fontSize: 11,
-    fontWeight: '800',
-  },
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
