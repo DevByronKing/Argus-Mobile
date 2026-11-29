@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState, type ComponentRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrainCircuit, Send, Sparkles, Trash2 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { Badge } from '@/components/ui/Badge';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import type { CopilotMessage } from '@/lib/types';
@@ -28,6 +29,7 @@ export default function CopilotTab() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profile = useAuthStore((s) => s.studentProfile);
   const activeExam = useStudyStore((s) => s.activeExam);
   const messages = useStudyStore((s) => s.copilotMessages);
@@ -36,6 +38,14 @@ export default function CopilotTab() {
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
 
   const suggestions = useMemo(
     () => [
@@ -106,7 +116,11 @@ export default function CopilotTab() {
       });
     } finally {
       setSending(false);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = setTimeout(
+        () => scrollRef.current?.scrollToEnd({ animated: true }),
+        100
+      );
     }
   };
 
@@ -129,21 +143,25 @@ export default function CopilotTab() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScreenHeader
-          title="Tutor Cognitivo Argus"
-          subtitle={`Especialista ${activeExam.banca} • Inteligência Aplicada`}
+          title="Tutor IA"
+          subtitle={`Especialista ${activeExam.banca} • Argus`}
           rightSlot={
             messages.length > 0 ? (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Limpar histórico de conversa"
+                hitSlop={8}
                 onPress={() => {
                   haptics.tapLight();
                   clearCopilotMessages();
                 }}
-                style={[
+                style={({ pressed }) => [
                   styles.clearBtn,
                   {
                     backgroundColor: colors.bgElevated,
                     borderColor: colors.borderStrong,
                   },
+                  pressed && { opacity: 0.75, transform: [{ scale: 0.95 }] },
                 ]}
               >
                 <Trash2 size={16} color={colors.textSecondary} />
@@ -156,12 +174,13 @@ export default function CopilotTab() {
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
         >
           <ScrollView
             ref={scrollRef}
             contentContainerStyle={styles.chatScroll}
+            keyboardShouldPersistTaps="handled"
             onContentSizeChange={() =>
               scrollRef.current?.scrollToEnd({ animated: true })
             }
@@ -174,6 +193,7 @@ export default function CopilotTab() {
                 >
                   <BrainCircuit size={26} color="#FFFFFF" />
                 </LinearGradient>
+                <GoogleAIEngineBadge variant="hero" />
                 <Text
                   style={[styles.emptyTitle, { color: colors.textPrimary }]}
                 >
@@ -314,12 +334,15 @@ export default function CopilotTab() {
               maxLength={1200}
             />
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Enviar pergunta para o Tutor IA"
               onPress={() => sendMessage()}
               disabled={sending || !input.trim()}
-              style={[
+              style={({ pressed }) => [
                 styles.sendBtn,
                 { backgroundColor: colors.accentPrimary },
                 (!input.trim() || sending) && styles.sendDisabled,
+                pressed && !sending && Boolean(input.trim()) && { opacity: 0.85, transform: [{ scale: 0.96 }] },
               ]}
             >
               <Send size={18} color="#FFFFFF" />
@@ -335,9 +358,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   clearBtn: {
-    width: 35,
-    height: 35,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

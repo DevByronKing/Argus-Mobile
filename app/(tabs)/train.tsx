@@ -53,7 +53,7 @@ export default function TrainTab() {
               Pilar Praticar
             </Text>
             <Text style={[styles.pageSub, { color: colors.textMuted }]}>
-              Simulados oficiais, tesoura de distratores, SM-2 e Modo Revanche.
+              Simulador de questões, simulados cronometrados, SM-2 e Modo Revanche.
             </Text>
           </View>
 
@@ -78,7 +78,7 @@ export default function TrainTab() {
               Simulador de Questões
             </Text>
             <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
-              Com tesoura de eliminação, leitura em áudio, zoom de fonte e Diagnóstico Cognitivo com IA.
+              Com tesoura de eliminação, zoom de fonte e Diagnóstico Cognitivo com IA.
             </Text>
 
             <View style={styles.chipsRow}>
@@ -254,7 +254,7 @@ export default function TrainTab() {
                   <Text
                     style={[styles.moduleTitle, { color: colors.textPrimary }]}
                   >
-                    Redação & Discursivas
+                    Treino de Redação & Discursivas
                   </Text>
                   <Badge label="Banca IA" tone="green" />
                 </View>
@@ -287,7 +287,7 @@ export default function TrainTab() {
                   <Text
                     style={[styles.moduleTitle, { color: colors.textPrimary }]}
                   >
-                    Engenharia Reversa de Bancas
+                    Análise de Pegadinhas da Banca
                   </Text>
                   <Badge label="Psicometria" tone="brand" />
                 </View>

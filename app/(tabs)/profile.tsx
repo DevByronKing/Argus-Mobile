@@ -66,6 +66,9 @@ export default function ProfileTab() {
   const metrics = useStudyStore((s) => s.metrics);
   const mistakes = useStudyStore((s) => s.mistakes);
   const flashcards = useStudyStore((s) => s.flashcards);
+  const studyCycleMethod = useStudyStore(
+    (s) => s.studyCycleMethod || 'ciclo_meirelles'
+  );
   const dailyReminderEnabled = useStudyStore((s) => s.dailyReminderEnabled);
   const setDailyReminder = useStudyStore((s) => s.setDailyReminder);
   const hapticsEnabled = useStudyStore((s) => s.hapticsEnabled);
@@ -104,6 +107,7 @@ export default function ProfileTab() {
         metrics,
         mistakes,
         flashcards,
+        studyCycleMethod,
       });
       setOnlineStatus(summary.online);
       setLastCloudSyncAt(summary.syncedAt);

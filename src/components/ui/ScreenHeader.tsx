@@ -40,6 +40,8 @@ export function ScreenHeader({
       <View style={styles.leftRow}>
         {(showBack || Boolean(onBackPress)) && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
             onPress={() => {
               haptics.tapLight();
               if (onBackPress) {
@@ -48,14 +50,15 @@ export function ScreenHeader({
                 router.back();
               }
             }}
-            style={[
+            style={({ pressed }) => [
               styles.iconBtn,
               {
                 backgroundColor: colors.bgElevated,
                 borderColor: colors.borderStrong,
               },
+              pressed && styles.iconBtnPressed,
             ]}
-            hitSlop={10}
+            hitSlop={8}
           >
             <ChevronLeft size={20} color={colors.textPrimary} />
           </Pressable>
@@ -82,17 +85,20 @@ export function ScreenHeader({
         {rightSlot}
         {showThemeToggle && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
             onPress={() => {
               haptics.tapLight();
               toggleTheme();
             }}
             hitSlop={8}
-            style={[
+            style={({ pressed }) => [
               styles.iconBtn,
               {
                 backgroundColor: colors.bgElevated,
                 borderColor: colors.borderStrong,
               },
+              pressed && styles.iconBtnPressed,
             ]}
           >
             {isDark ? (
@@ -129,12 +135,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconBtn: {
-    width: 35,
-    height: 35,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  iconBtnPressed: {
+    opacity: 0.75,
+    transform: [{ scale: 0.95 }],
   },
   titleBox: {
     flex: 1,

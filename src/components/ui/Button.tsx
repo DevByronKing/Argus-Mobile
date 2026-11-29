@@ -85,6 +85,9 @@ export function Button({
       <Pressable
         onPress={handlePress}
         disabled={isDisabled}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
         style={({ pressed }) => [
           fullWidth && styles.fullWidth,
           styles.shadowBrand,
@@ -109,6 +112,9 @@ export function Button({
     <Pressable
       onPress={handlePress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.base,
         compact && styles.compact,
@@ -138,6 +144,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -153,6 +160,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   compact: {
+    minHeight: 40,
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 10,

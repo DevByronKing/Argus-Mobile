@@ -8,6 +8,7 @@ import type {
 } from '@/lib/types';
 import { isValidUuid } from '@/lib/uuid';
 import { API_BASE_URL } from './api';
+import { secureStorage } from './secureStorage';
 
 const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
 const SUPABASE_ANON_KEY = (
@@ -33,6 +34,23 @@ function getSupabaseClient(): SupabaseClient | null {
     });
   }
   return supabaseInstance;
+}
+
+async function getAuthenticatedSupabaseClient(): Promise<SupabaseClient | null> {
+  if (!isSupabaseConfigured()) return null;
+  const token = await secureStorage.getToken();
+  if (!token) return getSupabaseClient();
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  });
 }
 
 export async function getSupabaseOAuthUrl(
@@ -96,10 +114,11 @@ export const supabaseSyncService = {
     metrics: UserMetrics;
     mistakes: MistakeEntry[];
     flashcards: Flashcard[];
+    studyCycleMethod?: string;
   }): Promise<SyncStatusSummary> {
     const online = await this.checkConnectivity();
     const syncedAt = new Date().toISOString();
-    const client = getSupabaseClient();
+    const client = await getAuthenticatedSupabaseClient();
 
     if (!online) {
       return {
@@ -176,6 +195,7 @@ export const supabaseSyncService = {
           full_name: params.profile.name,
           target_exam:
             params.profile.targetExamTitle || params.profile.targetCareer,
+          study_methodology: params.studyCycleMethod || 'ciclo_meirelles',
           daily_hours_goal: params.profile.dailyHoursGoal,
           avatar_animal: params.profile.guardianAnimalId,
           war_name: params.profile.warName,

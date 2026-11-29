@@ -48,7 +48,6 @@ import type { ExamTopic, VadeMecumArticle } from '@/lib/types';
 import { editalApi } from '@/services/api';
 import {
   canUseNeuralAudio,
-  elevenLabsAudio,
 } from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -118,6 +117,7 @@ export default function StudyTab() {
   const [attachedFileMeta, setAttachedFileMeta] = useState<{
     name: string;
     sizeLabel: string;
+    pdfBase64?: string;
   } | null>(null);
   const [parsingEdital, setParsingEdital] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -187,6 +187,20 @@ export default function StudyTab() {
 
   const currentTrap = TRAP_CHALLENGES[trapIndex % TRAP_CHALLENGES.length];
 
+  const readUriAsBase64 = async (uri: string): Promise<string> => {
+    const blob = await fetch(uri).then((r) => r.blob());
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
+      reader.readAsDataURL(blob);
+    });
+  };
+
   const handleAttachDocument = async () => {
     setParseError(null);
     try {
@@ -196,8 +210,8 @@ export default function StudyTab() {
       });
       if (res.canceled || !res.assets || res.assets.length === 0) return;
       const asset = res.assets[0];
-      const kb = asset.size ? `${Math.max(1, Math.round(asset.size / 1024))} KB` : 'Arquivo anexado';
-      setAttachedFileMeta({ name: asset.name, sizeLabel: kb });
+      const sizeBytes = asset.size || 0;
+      const kb = sizeBytes ? `${Math.max(1, Math.round(sizeBytes / 1024))} KB` : 'Arquivo anexado';
 
       if (!newExamTitle.trim()) {
         setNewExamTitle(
@@ -205,6 +219,32 @@ export default function StudyTab() {
         );
       }
 
+      const isPdf =
+        asset.name.toLowerCase().endsWith('.pdf') ||
+        asset.mimeType === 'application/pdf';
+
+      if (isPdf) {
+        if (sizeBytes > 4 * 1024 * 1024) {
+          setAttachedFileMeta({ name: asset.name, sizeLabel: kb });
+          setParseError(
+            'Este PDF excede 4 MB. Cole o trecho do conteúdo programático abaixo para a IA verticalizar com precisão.'
+          );
+          return;
+        }
+        try {
+          const base64 = await readUriAsBase64(asset.uri);
+          setAttachedFileMeta({
+            name: asset.name,
+            sizeLabel: kb,
+            pdfBase64: base64 || undefined,
+          });
+        } catch {
+          setAttachedFileMeta({ name: asset.name, sizeLabel: kb });
+        }
+        return;
+      }
+
+      setAttachedFileMeta({ name: asset.name, sizeLabel: kb });
       if (
         asset.name.toLowerCase().endsWith('.txt') ||
         asset.mimeType === 'text/plain'
@@ -238,6 +278,8 @@ export default function StudyTab() {
           (attachedFileMeta
             ? `Arquivo de edital anexado: ${attachedFileMeta.name}`
             : ''),
+        pdfBase64: attachedFileMeta?.pdfBase64,
+        pdfFileName: attachedFileMeta?.name,
       });
       addCustomExam({
         ...parsed,
@@ -257,25 +299,11 @@ export default function StudyTab() {
 
   const handleNeuralLawAudio = async (art: VadeMecumArticle) => {
     haptics.tapLight();
-    if (!neuralAudioUnlocked) {
-      router.push('/upgrade');
-      return;
-    }
-    setAudioLoadingId(art.id);
-    setAudioStatusMsg(null);
     recordArticleRead();
-    const script = `${art.diploma}, ${art.numberStr}. ${art.title}. ${art.text}. Atenção à pegadinha: ${art.bancaTrapNote}`;
-    const res = await elevenLabsAudio.requestNeuralSummaryAudio({
+    setAudioStatusMsg({
       id: art.id,
-      text: script,
+      text: 'Áudio Neural (ElevenLabs) entrará em breve para assinantes PRO e Elite.',
     });
-    setAudioLoadingId(null);
-
-    if (res.requiresUpgrade) {
-      router.push('/upgrade');
-      return;
-    }
-    setAudioStatusMsg({ id: art.id, text: res.message });
   };
 
   const handleSaveLawFlashcard = (art: VadeMecumArticle) => {
@@ -318,10 +346,10 @@ export default function StudyTab() {
           >
             {(
               [
-                { id: 'edital', label: 'Edital' },
-                { id: 'plano', label: 'Plano' },
+                { id: 'edital', label: 'Meu Edital' },
+                { id: 'plano', label: 'Plano Diário' },
                 { id: 'resumos', label: 'Resumos' },
-                { id: 'leis', label: 'Lei Seca' },
+                { id: 'leis', label: 'Leis & Artigos' },
               ] as const
             ).map((tab) => {
               const active = segment === tab.id;
@@ -835,11 +863,7 @@ export default function StudyTab() {
 
                     <View style={styles.lawFooter}>
                       <Button
-                        title={
-                          neuralAudioUnlocked
-                            ? 'Áudio Neural (ElevenLabs)'
-                            : 'Áudio Neural • PRO / Elite'
-                        }
+                        title="Áudio Neural • Em Breve"
                         variant="secondary"
                         compact
                         fullWidth={false}
@@ -1054,8 +1078,8 @@ export default function StudyTab() {
                 onChangeText={setNewExamBanca}
               />
               <InputField
-                label="Conteúdo programático (ou preenchido pelo TXT)"
-                placeholder="Cole aqui as matérias do edital..."
+                label="Conteúdo programático (ou PDF/TXT anexado)"
+                placeholder="Cole aqui as matérias do edital ou anexe um PDF (até 4 MB)..."
                 multiline
                 numberOfLines={4}
                 style={{ minHeight: 86, textAlignVertical: 'top' }}

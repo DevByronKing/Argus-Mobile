@@ -318,12 +318,14 @@ export const editalApi = {
     role: string;
     banca: string;
     editalText: string;
+    pdfBase64?: string;
+    pdfFileName?: string;
   }): Promise<ExamNotice> {
     const res = await apiFetch<{ success: boolean; data: ExamNotice }>(
       '/api/edital',
       {
         method: 'POST',
-        timeoutMs: 20000,
+        timeoutMs: 30000,
         body: JSON.stringify(payload),
       }
     );

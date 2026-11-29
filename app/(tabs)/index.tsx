@@ -24,6 +24,7 @@ import {
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { ArgusTopBar } from '@/components/ArgusTopBar';
+import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
@@ -98,7 +99,7 @@ export default function HomeTab() {
       route: '/simulator',
     },
     {
-      title: 'Simulados Crono',
+      title: 'Simulados',
       sub: 'Cebraspe 1x1, FGV & Ao Vivo',
       icon: Timer,
       color: colors.accentAmber,
@@ -122,8 +123,8 @@ export default function HomeTab() {
       route: '/mistakes',
     },
     {
-      title: 'Resumos 80/20',
-      sub: 'Direto ao ponto + Áudio',
+      title: 'Resumos',
+      sub: 'Direto ao ponto e macetes',
       icon: BookOpen,
       color: colors.accentIndigo,
       bg: colors.accentIndigoSoft,
@@ -248,6 +249,8 @@ export default function HomeTab() {
               </View>
             </View>
           </Card>
+
+          <GoogleAIEngineBadge variant="hero" />
 
           {/* KPIs de Alta Performance */}
           <View style={styles.metricsGrid}>

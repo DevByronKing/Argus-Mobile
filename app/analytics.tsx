@@ -61,7 +61,7 @@ export default function AnalyticsScreen() {
             />
             <Text style={styles.heroFoot}>
               Baseado na precisão líquida ({metrics.globalAccuracy}%),{' '}
-              {mockExamHistory.length} simulados oficiais e constância SM-2.
+              {mockExamHistory.length} simulados cronometrados e constância SM-2.
             </Text>
           </Card>
 

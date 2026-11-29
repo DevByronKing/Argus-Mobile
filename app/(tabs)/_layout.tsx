@@ -90,6 +90,7 @@ function ArgusFloatingDock({ state, navigation }: any) {
             <Pressable
               key={route.key}
               accessibilityRole="tab"
+              accessibilityLabel={meta.label}
               accessibilityState={isFocused ? { selected: true } : {}}
               onPress={onPress}
               style={styles.itemSlot}
@@ -102,7 +103,11 @@ function ArgusFloatingDock({ state, navigation }: any) {
                   style={styles.activePill}
                 >
                   <Icon size={19} color="#FFFFFF" />
-                  <Text style={styles.activeLabel} numberOfLines={1}>
+                  <Text
+                    style={styles.activeLabel}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.15}
+                  >
                     {meta.label}
                   </Text>
                   <View
@@ -124,6 +129,7 @@ function ArgusFloatingDock({ state, navigation }: any) {
                       { color: isDark ? '#94A3B8' : '#475569' },
                     ]}
                     numberOfLines={1}
+                    maxFontSizeMultiplier={1.15}
                   >
                     {meta.label}
                   </Text>

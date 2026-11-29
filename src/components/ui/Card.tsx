@@ -57,6 +57,7 @@ export function Card({
     if (onPress) {
       return (
         <Pressable
+          accessibilityRole="button"
           onPress={() => {
             haptics.tapLight();
             onPress();
@@ -97,6 +98,7 @@ export function Card({
   if (onPress) {
     return (
       <Pressable
+        accessibilityRole="button"
         onPress={() => {
           haptics.tapLight();
           onPress();

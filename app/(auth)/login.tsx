@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { ArgusLogo } from '@/components/ArgusLogo';
+import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -138,6 +139,7 @@ export default function LoginScreen() {
           >
             <View style={styles.hero}>
               <ArgusLogo size={64} showWordmark subtitle="Acelerador Cognitivo" />
+              <GoogleAIEngineBadge variant="hero" style={{ marginTop: 14 }} />
             </View>
 
             <Card elevated hero style={styles.card}>

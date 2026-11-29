@@ -131,41 +131,52 @@ export function ArgusTopBar({ showExamContext = true }: ArgusTopBarProps) {
                 styles.streakText,
                 { color: isDark ? '#FCD34D' : '#B45309' },
               ]}
+              maxFontSizeMultiplier={1.2}
             >
               {streakDays}d
             </Text>
           </View>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Plano ${planMeta.label}, gerenciar assinatura`}
+            hitSlop={6}
             onPress={() => {
               haptics.tapLight();
               router.push('/upgrade');
             }}
-            style={[
+            style={({ pressed }) => [
               styles.planPill,
               {
                 backgroundColor: planMeta.bg,
                 borderColor: planMeta.border,
               },
+              pressed && { opacity: 0.8 },
             ]}
           >
-            <Text style={[styles.planText, { color: planMeta.text }]}>
+            <Text
+              style={[styles.planText, { color: planMeta.text }]}
+              maxFontSizeMultiplier={1.2}
+            >
               {planMeta.label}
             </Text>
           </Pressable>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
             onPress={() => {
               haptics.tapLight();
               toggleTheme();
             }}
             hitSlop={8}
-            style={[
+            style={({ pressed }) => [
               styles.themeBtn,
               {
                 backgroundColor: colors.bgElevated,
                 borderColor: colors.borderStrong,
               },
+              pressed && { opacity: 0.78, transform: [{ scale: 0.95 }] },
             ]}
           >
             {isDark ? (
@@ -282,9 +293,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   themeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

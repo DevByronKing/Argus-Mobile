@@ -27,7 +27,6 @@ import type { ExamNotice, SmartSubjectSummary } from '@/lib/types';
 import { aiApi } from '@/services/api';
 import {
   canUseNeuralAudio,
-  elevenLabsAudio,
 } from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -107,25 +106,18 @@ export function SummariesView() {
   const handleNeuralAudio = async (item: SmartSubjectSummary) => {
     haptics.tapLight();
     if (!neuralAudioUnlocked) {
-      router.push('/upgrade');
+      setAudioStatusMsg({
+        id: item.id,
+        text: 'Áudio Neural (ElevenLabs) entrará em breve para assinantes PRO e Elite.',
+      });
       return;
     }
 
-    setAudioLoadingId(item.id);
-    setAudioStatusMsg(null);
     recordArticleRead();
-    const script = `${item.title}. ${item.coreConcept || ''} Pontos-chave: ${item.keyPoints.join('. ')}. Alerta de pegadinha: ${item.bancaTrapAlert}.`;
-    const res = await elevenLabsAudio.requestNeuralSummaryAudio({
+    setAudioStatusMsg({
       id: item.id,
-      text: script,
+      text: 'Áudio Neural (ElevenLabs) entrará em breve para assinantes PRO e Elite.',
     });
-    setAudioLoadingId(null);
-
-    if (res.requiresUpgrade) {
-      router.push('/upgrade');
-      return;
-    }
-    setAudioStatusMsg({ id: item.id, text: res.message });
   };
 
   const handleConvertToFlashcard = (item: SmartSubjectSummary) => {
@@ -367,11 +359,7 @@ export function SummariesView() {
 
             <View style={styles.cardFooter}>
               <Button
-                title={
-                  neuralAudioUnlocked
-                    ? 'Áudio Neural (ElevenLabs)'
-                    : 'Áudio Neural • PRO / Elite'
-                }
+                title="Áudio Neural • Em Breve"
                 variant="secondary"
                 compact
                 fullWidth={false}

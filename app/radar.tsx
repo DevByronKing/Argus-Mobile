@@ -101,7 +101,7 @@ export default function RadarScreen() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
-          title="Radar de Concursos"
+          title="Radar de Concursos & TRTs"
           subtitle="Editais abertos, confirmados e previstos"
           showBack
         />
@@ -200,7 +200,27 @@ export default function RadarScreen() {
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll}>
-          {filtered.map((job) => (
+          {filtered.length === 0 ? (
+            <Card elevated style={{ alignItems: 'center', paddingVertical: 28, gap: 10 }}>
+              <Text style={{ fontFamily: fonts.bold, fontSize: fontSize.md, color: colors.textPrimary }}>
+                Nenhum concurso encontrado
+              </Text>
+              <Text style={{ fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary, textAlign: 'center' }}>
+                Ajuste a busca ou limpe os filtros para visualizar todos os editais do Radar.
+              </Text>
+              <Button
+                title="Limpar Filtros"
+                variant="secondary"
+                compact
+                fullWidth={false}
+                onPress={() => {
+                  setQuery('');
+                  setStatusFilter('todos');
+                }}
+              />
+            </Card>
+          ) : (
+            filtered.map((job) => (
             <Card
               key={job.id}
               elevated
@@ -228,7 +248,8 @@ export default function RadarScreen() {
                 </Text>
               </View>
             </Card>
-          ))}
+            ))
+          )}
         </ScrollView>
 
         <Modal visible={Boolean(selectedJob)} animationType="slide" transparent>
