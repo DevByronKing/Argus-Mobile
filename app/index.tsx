@@ -99,7 +99,7 @@ export default function SplashIndex() {
             <RadialGradient id="splashHalo" cx="50%" cy="50%" r="50%">
               <Stop offset="0%" stopColor="#2563EB" stopOpacity="0.24" />
               <Stop offset="50%" stopColor="#06B6D4" stopOpacity="0.09" />
-              <Stop offset="100%" stopColor="#060913" stopOpacity="0" />
+              <Stop offset="100%" stopColor="#080C14" stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="360" height="360" fill="url(#splashHalo)" />
@@ -180,7 +180,7 @@ export default function SplashIndex() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#060913',
+    backgroundColor: '#080C14',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -190,6 +190,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centerBox: {
+    width: '100%',
+    paddingHorizontal: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -207,7 +209,7 @@ const styles = StyleSheet.create({
     width: 122,
     height: 122,
     borderRadius: 61,
-    backgroundColor: '#0B1120',
+    backgroundColor: '#080C14',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.10)',
     alignItems: 'center',
@@ -219,20 +221,26 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   title: {
+    width: '100%',
     marginTop: 20,
     fontFamily: fonts.extrabold,
     fontSize: 34,
-    fontWeight: '800',
+    lineHeight: 44,
     color: '#FFFFFF',
-    letterSpacing: -0.9,
+    textAlign: 'center',
+    letterSpacing: -0.4,
+    includeFontPadding: true,
   },
   titleSub: {
+    width: '100%',
     marginTop: 4,
     fontFamily: fonts.bold,
     fontSize: 13,
-    fontWeight: '700',
+    lineHeight: 20,
     color: '#38BDF8',
-    letterSpacing: 0.4,
+    textAlign: 'center',
+    letterSpacing: 0.3,
+    includeFontPadding: true,
   },
   barTrack: {
     marginTop: 18,
