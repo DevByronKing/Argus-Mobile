@@ -1,13 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient as SvgLinearGradient,
-  Path,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
 
 interface ArgusLogoProps {
@@ -18,8 +11,8 @@ interface ArgusLogoProps {
 }
 
 /**
- * Emblema geométrico oficial do Argus:
- * Monólito angular formando o vértice "A" + íris/lente central de precisão em azul-royal e ciano.
+ * Emblema oficial do Argus (Opção #10 — Obsidian Squircle):
+ * Squircle #080C14 com ápice alado "A" em branco puro e núcleo diamante ciano (#38BDF8).
  */
 export function ArgusLogo({
   size = 64,
@@ -29,7 +22,7 @@ export function ArgusLogo({
 }: ArgusLogoProps) {
   const { colors, isDark } = useAppTheme();
   const darkSurface = forceDark || isDark;
-  const cornerRadius = Math.round(size * 0.28);
+  const cornerRadius = Math.round(size * 0.24);
 
   return (
     <View style={styles.wrapper}>
@@ -40,47 +33,30 @@ export function ArgusLogo({
             width: size,
             height: size,
             borderRadius: cornerRadius,
-            backgroundColor: '#0B1120',
-            borderColor: darkSurface
-              ? 'rgba(56, 189, 248, 0.38)'
-              : 'rgba(37, 99, 235, 0.28)',
+            backgroundColor: '#080C14',
+            borderColor: '#334155',
           },
         ]}
       >
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <SvgLinearGradient id="argusMarkBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#0F172A" />
-              <Stop offset="100%" stopColor="#070B16" />
-            </SvgLinearGradient>
-            <SvgLinearGradient id="argusApex" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#38BDF8" />
-              <Stop offset="55%" stopColor="#2563EB" />
-              <Stop offset="100%" stopColor="#1D4ED8" />
-            </SvgLinearGradient>
-          </Defs>
-
-          <Rect x="2" y="2" width="60" height="60" rx="16" fill="url(#argusMarkBg)" />
-
-          {/* Anel externo de precisão */}
-          <Circle
-            cx="32"
-            cy="32"
-            r="22"
-            fill="none"
-            stroke="rgba(56, 189, 248, 0.20)"
-            strokeWidth="1.5"
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Rect
+            x="2"
+            y="2"
+            width="96"
+            height="96"
+            rx="24"
+            fill="#080C14"
+            stroke="#334155"
+            strokeWidth="2.5"
           />
-
-          {/* Vértice geométrico "A" */}
           <Path
-            d="M32 13L49 49H41.8L32 27.6L22.2 49H15L32 13Z"
-            fill="url(#argusApex)"
+            d="M50 18 L83 76 L56.2 63.2 L59.8 56.5 L61.5 59.5 L69 63.5 L50 31 L31 63.5 L38.5 59.5 L40.2 56.5 L43.8 63.2 L17 76 Z"
+            fill="#FFFFFF"
           />
-
-          {/* Travessa horizontal de precisão / íris central */}
-          <Circle cx="32" cy="39.5" r="4.2" fill="#22D3EE" />
-          <Circle cx="32" cy="39.5" r="1.8" fill="#0B1120" />
+          <Path
+            d="M50 38.5 L58 53 L50 67.5 L42 53 Z"
+            fill="#38BDF8"
+          />
         </Svg>
       </View>
 
@@ -98,7 +74,7 @@ export function ArgusLogo({
             <Text
               style={[
                 styles.subtitle,
-                { color: darkSurface ? '#93C5FD' : colors.accentPrimary },
+                { color: darkSurface ? '#38BDF8' : colors.accentPrimary },
               ]}
             >
               {subtitle}
@@ -120,9 +96,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#2563EB',
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
+    shadowColor: '#080C14',
+    shadowOpacity: 0.3,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
