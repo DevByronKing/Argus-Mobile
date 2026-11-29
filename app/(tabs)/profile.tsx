@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -32,6 +31,10 @@ import {
   WifiOff,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import {
+  GuardianCinematicStage,
+  GuardianThumbDock,
+} from '@/components/GuardianCinematicStage';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -44,7 +47,6 @@ import { supabaseSyncService } from '@/services/supabaseSync';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import {
-  GUARDIAN_GRADIENTS,
   fonts,
   fontSize,
   radius,
@@ -57,6 +59,7 @@ export default function ProfileTab() {
 
   const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.studentProfile);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
   const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const isRefreshingSession = useAuthStore((s) => s.isRefreshingSession);
@@ -214,36 +217,38 @@ export default function ProfileTab() {
         />
 
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Passaporte Cognitivo Dark Island */}
-          <Card
-            hero
-            variant="passport"
-            gradientColors={GUARDIAN_GRADIENTS[guardian.id]}
-            style={styles.guardianCard}
-          >
-            <View style={styles.guardianRow}>
-              <Image source={guardian.image} style={styles.avatar} />
-              <View style={styles.flex1}>
-                <Badge label={guardian.archetype} tone="onDark" hasDot />
-                <Text style={styles.warName}>
-                  {guardian.emoji} {profile.warName || profile.name}
-                </Text>
-                <Text style={styles.guardianName}>{guardian.name}</Text>
-              </View>
+          {/* Passaporte Cognitivo — Palco Cinematográfico Obsidian */}
+          <View style={styles.guardianCinematicCard}>
+            <View style={styles.guardianCinematicTop}>
+              <Badge label="PASSAPORTE COGNITIVO ATIVO" tone="onDark" hasDot />
+              <Text style={styles.targetMeta} numberOfLines={1}>
+                {profile.targetExamTitle} ({profile.targetBanca || 'FGV'}) • {profile.dailyHoursGoal}h/dia
+              </Text>
             </View>
-            <Text style={styles.motto}>{guardian.motto}</Text>
-            <Text style={styles.targetMeta}>
-              Meta: {profile.targetExamTitle} ({profile.targetBanca || 'FGV'}) •{' '}
-              {profile.dailyHoursGoal}h/dia
-            </Text>
+
+            <GuardianCinematicStage
+              guardian={guardian}
+              isRecommended={true}
+              targetBanca={profile.targetBanca || 'FGV'}
+            />
+
+            <GuardianThumbDock
+              selectedId={guardian.id}
+              recommendedId={guardian.id}
+              onSelect={(id) => {
+                haptics.tapLight();
+                updateProfile({ guardianAnimalId: id });
+              }}
+            />
+
             <Button
-              title="Reconfigurar Guardião e Edital"
+              title="Reconfigurar Edital Completo"
               variant="secondary"
               compact
               onPress={() => router.push('/onboarding')}
               icon={<SlidersHorizontal size={15} color={colors.textPrimary} />}
             />
-          </Card>
+          </View>
 
           {/* Seletor Explícito de Aparência (Modo Claro Editorial vs Modo Escuro Obsidian) */}
           <Card elevated style={styles.themeCard}>
@@ -668,34 +673,27 @@ export default function ProfileTab() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { padding: 16, gap: 14, paddingBottom: 24 },
-  guardianCard: { gap: 12 },
-  guardianRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: {
-    width: 66,
-    height: 66,
-    borderRadius: 17,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.45)',
+  guardianCinematicCard: {
+    backgroundColor: '#080C14',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    padding: 16,
+    gap: 12,
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  guardianCinematicTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
   },
   flex1: { flex: 1, gap: 3 },
-  warName: {
-    fontFamily: fonts.extrabold,
-    color: '#FFFFFF',
-    fontSize: fontSize.xl,
-    fontWeight: '800',
-    marginTop: 4,
-  },
-  guardianName: {
-    fontFamily: fonts.medium,
-    color: '#E2E8F0',
-    fontSize: fontSize.xs,
-  },
-  motto: {
-    fontFamily: fonts.medium,
-    color: '#F1F5F9',
-    fontSize: fontSize.sm,
-    fontStyle: 'italic',
-  },
   targetMeta: {
     fontFamily: fonts.bold,
     color: '#BAE6FD',

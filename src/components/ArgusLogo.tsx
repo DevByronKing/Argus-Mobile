@@ -18,10 +18,10 @@ export function ArgusLogo({
   size = 64,
   showWordmark = false,
   subtitle,
-  forceDark = false,
+  forceDark,
 }: ArgusLogoProps) {
   const { colors, isDark } = useAppTheme();
-  const darkSurface = forceDark || isDark;
+  const darkSurface = typeof forceDark === 'boolean' ? forceDark : isDark;
   const cornerRadius = Math.round(size * 0.24);
 
   return (

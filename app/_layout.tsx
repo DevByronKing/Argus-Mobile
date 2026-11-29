@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useColorScheme,
   type AppStateStatus,
 } from 'react-native';
 import {
@@ -29,6 +30,9 @@ import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
 
 export default function RootLayout() {
   const { colors, isDark } = useAppTheme();
+  const systemColorScheme = useColorScheme();
+  const isLockDark = systemColorScheme ? systemColorScheme === 'dark' : isDark;
+
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
   const refreshSession = useAuthStore((s) => s.refreshSession);
   const handleOAuthToken = useAuthStore((s) => s.handleOAuthToken);
@@ -122,7 +126,9 @@ export default function RootLayout() {
       >
         <Stack.Screen
           name="index"
-          options={{ contentStyle: { backgroundColor: '#060913' } }}
+          options={{
+            contentStyle: { backgroundColor: isLockDark ? '#080C14' : '#F8FAFC' },
+          }}
         />
         <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboarding/index" options={{ animation: 'fade' }} />
@@ -142,10 +148,28 @@ export default function RootLayout() {
       </Stack>
 
       {isBiometricLocked && (
-        <View style={styles.lockOverlay}>
-          <ArgusLogo size={68} showWordmark />
-          <Text style={styles.lockTitle}>Passaporte Cognitivo Protegido</Text>
-          <Text style={styles.lockSub}>
+        <View
+          style={[
+            styles.lockOverlay,
+            { backgroundColor: isLockDark ? '#080C14' : '#F8FAFC' },
+          ]}
+        >
+          <StatusBar style={isLockDark ? 'light' : 'dark'} />
+          <ArgusLogo size={68} showWordmark forceDark={isLockDark} />
+          <Text
+            style={[
+              styles.lockTitle,
+              { color: isLockDark ? '#FFFFFF' : '#0F172A' },
+            ]}
+          >
+            Passaporte Cognitivo Protegido
+          </Text>
+          <Text
+            style={[
+              styles.lockSub,
+              { color: isLockDark ? '#94A3B8' : '#64748B' },
+            ]}
+          >
             Confirme sua identidade com Face ID ou biometria para retomar seus estudos.
           </Text>
           <View style={styles.lockBtnWrap}>

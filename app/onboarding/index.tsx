@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -45,7 +44,6 @@ import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import {
-  GUARDIAN_GRADIENTS,
   fonts,
   fontSize,
   radius,
@@ -623,32 +621,23 @@ export default function OnboardingScreen() {
                 Seu ecossistema foi calibrado para {targetExamTitle}.
               </Text>
 
-              <Card
-                hero
-                variant="passport"
-                gradientColors={GUARDIAN_GRADIENTS[selectedGuardian.id]}
-                style={styles.passportCard}
-              >
-                <View style={styles.passportHeader}>
-                  <Image
-                    source={selectedGuardian.image}
-                    style={styles.passportImg}
+              <View style={styles.passportObsidianCard}>
+                <View style={styles.passportBadgeHead}>
+                  <Badge
+                    label="PASSAPORTE COGNITIVO ATIVO"
+                    tone="onDark"
+                    hasDot
                   />
-                  <View style={styles.flex1}>
-                    <Badge
-                      label="PASSAPORTE COGNITIVO ATIVO"
-                      tone="onDark"
-                      hasDot
-                    />
-                    <Text style={styles.passportWarName}>
-                      {selectedGuardian.emoji}{' '}
-                      {warName.trim() || fullName.trim() || 'Guerreiro(a)'}
-                    </Text>
-                    <Text style={styles.passportRole}>
-                      {selectedGuardian.name} • {selectedGuardian.archetype}
-                    </Text>
-                  </View>
+                  <Text style={styles.passportWarName} numberOfLines={1}>
+                    {warName.trim() || fullName.trim() || 'Guerreiro(a)'}
+                  </Text>
                 </View>
+
+                <GuardianCinematicStage
+                  guardian={selectedGuardian}
+                  isRecommended={recommendedGuardianId === selectedGuardian.id}
+                  targetBanca={targetBanca}
+                />
 
                 <View style={styles.passportGrid}>
                   <View style={styles.passportMetric}>
@@ -676,14 +665,7 @@ export default function OnboardingScreen() {
                     </Text>
                   </View>
                 </View>
-
-                <View style={styles.verdictNote}>
-                  <ShieldCheck size={18} color="#34D399" />
-                  <Text style={styles.verdictText}>
-                    {selectedGuardian.bonus}
-                  </Text>
-                </View>
-              </Card>
+              </View>
             </View>
           )}
         </ScrollView>
@@ -883,30 +865,31 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: '700',
   },
-  passportCard: { gap: 16 },
-  passportHeader: {
+  passportObsidianCard: {
+    backgroundColor: '#080C14',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    padding: 16,
+    gap: 14,
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  passportBadgeHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-  },
-  passportImg: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.45)',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
   },
   passportWarName: {
     fontFamily: fonts.extrabold,
     color: '#FFFFFF',
-    fontSize: fontSize.xl,
+    fontSize: fontSize.md,
     fontWeight: '800',
-    marginTop: 6,
-  },
-  passportRole: {
-    fontFamily: fonts.medium,
-    color: '#E2E8F0',
-    fontSize: fontSize.sm,
   },
   passportGrid: {
     flexDirection: 'row',
@@ -915,11 +898,11 @@ const styles = StyleSheet.create({
   },
   passportMetric: {
     width: '48%',
-    backgroundColor: 'rgba(2, 6, 23, 0.42)',
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
     borderRadius: radius.md,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
     gap: 4,
   },
   metricLabel: {
@@ -931,23 +914,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: '#FFFFFF',
     fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  verdictNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: 'rgba(16, 185, 129, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.35)',
-    padding: 12,
-    borderRadius: radius.md,
-  },
-  verdictText: {
-    flex: 1,
-    fontFamily: fonts.bold,
-    color: '#ECFDF5',
-    fontSize: fontSize.xs,
     fontWeight: '700',
   },
   bottomBar: {

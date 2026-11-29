@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -84,22 +91,30 @@ export default function SplashIndex() {
     router.replace('/(tabs)');
   }, [isHydrated, minDelayDone, isAuthenticated, isDemoMode, onboardingCompleted, router]);
 
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
   const ringRadius = 72;
   const circumference = 2 * Math.PI * ringRadius;
   const strokeDashoffset = circumference * (1 - progress / 100);
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="light" />
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: isDark ? '#080C14' : '#F8FAFC' },
+      ]}
+    >
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {/* Halo radial suave idêntico ao SplashScreen.tsx do Web */}
       <View style={styles.haloWrap} pointerEvents="none">
         <Svg width={360} height={360} viewBox="0 0 360 360">
           <Defs>
             <RadialGradient id="splashHalo" cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#2563EB" stopOpacity="0.24" />
-              <Stop offset="50%" stopColor="#06B6D4" stopOpacity="0.09" />
-              <Stop offset="100%" stopColor="#080C14" stopOpacity="0" />
+              <Stop offset="0%" stopColor="#2563EB" stopOpacity={isDark ? '0.24' : '0.18'} />
+              <Stop offset="50%" stopColor="#06B6D4" stopOpacity={isDark ? '0.09' : '0.06'} />
+              <Stop offset="100%" stopColor={isDark ? '#080C14' : '#F8FAFC'} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="360" height="360" fill="url(#splashHalo)" />
@@ -139,7 +154,7 @@ export default function SplashIndex() {
               cy="80"
               r={ringRadius}
               fill="none"
-              stroke="rgba(255, 255, 255, 0.12)"
+              stroke={isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)'}
               strokeWidth="2.5"
             />
             <Circle
@@ -156,15 +171,32 @@ export default function SplashIndex() {
             />
           </Svg>
 
-          <View style={styles.medallionOuter}>
-            <ArgusLogo size={98} forceDark />
+          <View
+            style={[
+              styles.medallionOuter,
+              {
+                backgroundColor: isDark ? '#080C14' : '#FFFFFF',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : '#E2E8F0',
+              },
+            ]}
+          >
+            <ArgusLogo size={98} forceDark={isDark} />
           </View>
         </View>
 
-        <Text style={styles.title}>Argus</Text>
-        <Text style={styles.titleSub}>Acelerador Cognitivo</Text>
+        <Text style={[styles.title, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+          Argus
+        </Text>
+        <Text style={[styles.titleSub, { color: isDark ? '#38BDF8' : '#2563EB' }]}>
+          Acelerador Cognitivo
+        </Text>
 
-        <View style={styles.barTrack}>
+        <View
+          style={[
+            styles.barTrack,
+            { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)' },
+          ]}
+        >
           <LinearGradient
             colors={['#3B82F6', '#22D3EE']}
             start={{ x: 0, y: 0 }}
