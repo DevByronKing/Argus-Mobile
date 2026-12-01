@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -40,7 +39,6 @@ import { useStudyStore } from '@/store/useStudyStore';
 import {
   fonts,
   fontSize,
-  radius,
   useAppTheme,
 } from '@/theme/tokens';
 

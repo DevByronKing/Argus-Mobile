@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Image,
@@ -58,8 +58,8 @@ export function HomeGuardianShowcase({
 }: HomeGuardianShowcaseProps) {
   const [dockOpen, setDockOpen] = useState(false);
 
-  const fadeAnim = useRef(new Animated.Value(1)).current;
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(1));
+  const [scaleAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     fadeAnim.setValue(0.45);

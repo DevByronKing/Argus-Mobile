@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -69,6 +70,7 @@ export default function FlashcardsScreen() {
   );
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const scopedCards = useMemo(() => {
     if (scope === 'all') return flashcards;
@@ -106,7 +108,12 @@ export default function FlashcardsScreen() {
   };
 
   const handleCreateCard = () => {
-    if (!newFront.trim() || !newBack.trim()) return;
+    if (!newFront.trim() || !newBack.trim()) {
+      setCreateError('Preencha a frente (pergunta) e o verso (resposta).');
+      haptics.notifyWarning();
+      return;
+    }
+    setCreateError(null);
     addFlashcard({
       subjectName: newSubject.trim() || 'Geral',
       topicName: 'Cartão Personalizado',
@@ -402,46 +409,76 @@ export default function FlashcardsScreen() {
           )}
         </ScrollView>
 
-        <Modal visible={modalOpen} animationType="slide" transparent>
-          <View style={styles.modalBackdrop}>
-            <Card elevated hero style={styles.modalCard}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                Novo Cartão de Memorização
-              </Text>
-              <InputField
-                label="Matéria"
-                value={newSubject}
-                onChangeText={setNewSubject}
-              />
-              <InputField
-                label="Frente (Pergunta)"
-                placeholder="Ex: Qual o prazo da posse na Lei 8.112/90?"
-                multiline
-                value={newFront}
-                onChangeText={setNewFront}
-              />
-              <InputField
-                label="Verso (Resposta)"
-                placeholder="Ex: 30 dias contados da publicação do ato."
-                multiline
-                value={newBack}
-                onChangeText={setNewBack}
-              />
-              <View style={styles.modalBtns}>
-                <Button
-                  title="Cancelar"
-                  variant="secondary"
-                  fullWidth={false}
-                  onPress={() => setModalOpen(false)}
+        <Modal
+          visible={modalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => {
+            setCreateError(null);
+            setModalOpen(false);
+          }}
+        >
+          <KeyboardAvoidingView
+            style={styles.modalBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Card elevated hero style={styles.modalCard}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                  Novo Cartão de Memorização
+                </Text>
+                {createError ? (
+                  <Text style={{ color: colors.accentRed, fontSize: fontSize.xs }}>
+                    {createError}
+                  </Text>
+                ) : null}
+                <InputField
+                  label="Matéria"
+                  value={newSubject}
+                  onChangeText={setNewSubject}
                 />
-                <Button
-                  title="Salvar"
-                  fullWidth={false}
-                  onPress={handleCreateCard}
+                <InputField
+                  label="Frente (Pergunta)"
+                  placeholder="Ex: Qual o prazo da posse na Lei 8.112/90?"
+                  multiline
+                  value={newFront}
+                  onChangeText={(txt) => {
+                    setNewFront(txt);
+                    if (createError) setCreateError(null);
+                  }}
                 />
-              </View>
-            </Card>
-          </View>
+                <InputField
+                  label="Verso (Resposta)"
+                  placeholder="Ex: 30 dias contados da publicação do ato."
+                  multiline
+                  value={newBack}
+                  onChangeText={(txt) => {
+                    setNewBack(txt);
+                    if (createError) setCreateError(null);
+                  }}
+                />
+                <View style={styles.modalBtns}>
+                  <Button
+                    title="Cancelar"
+                    variant="secondary"
+                    fullWidth={false}
+                    onPress={() => {
+                      setCreateError(null);
+                      setModalOpen(false);
+                    }}
+                  />
+                  <Button
+                    title="Salvar"
+                    fullWidth={false}
+                    onPress={handleCreateCard}
+                  />
+                </View>
+              </Card>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </AmbientCanvas>
@@ -534,6 +571,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
     justifyContent: 'center',
     padding: 16,
+  },
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   modalCard: { gap: 12 },
   modalTitle: {

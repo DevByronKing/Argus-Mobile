@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertCircle,
@@ -21,6 +23,7 @@ import {
   Headphones,
   Layers,
   Lock,
+  Pause,
   Plus,
   RefreshCw,
   Search,
@@ -35,6 +38,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
+import { useNeuralAudioPlayer } from '@/hooks/useNeuralAudioPlayer';
 import { INITIAL_EXAMS, INITIAL_VADE_MECUM, TRAP_CHALLENGES } from '@/lib/data/initialData';
 import {
   STUDY_CYCLE_METHODS,
@@ -46,9 +50,7 @@ import {
 } from '@/lib/topicMastery';
 import type { ExamTopic, VadeMecumArticle } from '@/lib/types';
 import { editalApi } from '@/services/api';
-import {
-  canUseNeuralAudio,
-} from '@/services/elevenLabsAudio';
+import { canUseNeuralAudio } from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
@@ -68,6 +70,7 @@ const STATUS_TONE: Record<
 
 export default function StudyTab() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ segment?: string }>();
   const { colors } = useAppTheme();
   const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.studentProfile);
@@ -92,16 +95,39 @@ export default function StudyTab() {
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const recordArticleRead = useStudyStore((s) => s.recordArticleRead);
 
-  const [segment, setSegment] = useState<StudySegment>('edital');
+  const initialSegment: StudySegment =
+    params.segment === 'plano' ||
+    params.segment === 'resumos' ||
+    params.segment === 'leis' ||
+    params.segment === 'edital'
+      ? params.segment
+      : 'edital';
+  const [segment, setSegment] = useState<StudySegment>(initialSegment);
+  const [lastAppliedParam, setLastAppliedParam] = useState<string | undefined>(
+    params.segment
+  );
+  if (
+    params.segment &&
+    params.segment !== lastAppliedParam &&
+    (params.segment === 'edital' ||
+      params.segment === 'plano' ||
+      params.segment === 'resumos' ||
+      params.segment === 'leis')
+  ) {
+    setLastAppliedParam(params.segment);
+    setSegment(params.segment);
+  }
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(-1); // -1 = semana inteira (7d)
   const [lawSearch, setLawSearch] = useState('');
   const [trapIndex, setTrapIndex] = useState(0);
   const [trapRevealed, setTrapRevealed] = useState(false);
-  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
-  const [audioStatusMsg, setAudioStatusMsg] = useState<{
-    id: string;
-    text: string;
-  } | null>(null);
+  const {
+    loadingId: audioLoadingId,
+    notice: audioNotice,
+    isPlayingId,
+    toggleAudio,
+    stopAll: stopLawAudio,
+  } = useNeuralAudioPlayer();
   const [savedLawIds, setSavedLawIds] = useState<string[]>([]);
 
   const [editalModalOpen, setEditalModalOpen] = useState(false);
@@ -299,10 +325,21 @@ export default function StudyTab() {
 
   const handleNeuralLawAudio = async (art: VadeMecumArticle) => {
     haptics.tapLight();
-    recordArticleRead();
-    setAudioStatusMsg({
+    const spokenText = [
+      `${art.diploma}, ${art.numberStr}, ${art.title}.`,
+      art.text,
+      art.bancaTrapNote
+        ? `Atenção à pegadinha de banca: ${art.bancaTrapNote}.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    await toggleAudio({
       id: art.id,
-      text: 'Áudio Neural (ElevenLabs) entrará em breve para assinantes PRO e Elite.',
+      text: spokenText,
+      unlocked: neuralAudioUnlocked,
+      onStart: () => recordArticleRead(),
     });
   };
 
@@ -358,6 +395,9 @@ export default function StudyTab() {
                   key={tab.id}
                   onPress={() => {
                     haptics.tapLight();
+                    if (segment === 'leis' && tab.id !== 'leis') {
+                      stopLawAudio().catch(() => {});
+                    }
                     setSegment(tab.id);
                   }}
                   style={[
@@ -760,8 +800,7 @@ export default function StudyTab() {
                         { color: colors.accentRed },
                       ]}
                     >
-                      Armadilha: "{currentTrap.trapWord}" → Correto: "
-                      {currentTrap.originalWord}"
+                      {`Armadilha: "${currentTrap.trapWord}" → Correto: "${currentTrap.originalWord}"`}
                     </Text>
                     <Text
                       style={[
@@ -850,27 +889,48 @@ export default function StudyTab() {
                       </Text>
                     </View>
 
-                    {audioStatusMsg?.id === art.id ? (
-                      <Text
-                        style={[
-                          styles.audioHintText,
-                          { color: colors.accentPrimary },
-                        ]}
-                      >
-                        {audioStatusMsg.text}
-                      </Text>
+                    {audioNotice?.id === art.id ? (
+                      <View style={{ gap: 6 }}>
+                        <Text
+                          style={[
+                            styles.audioHintText,
+                            { color: colors.accentPrimary },
+                          ]}
+                        >
+                          {audioNotice.text}
+                        </Text>
+                        {audioNotice.requiresUpgrade ? (
+                          <Button
+                            title="Ver Planos PRO / Elite"
+                            compact
+                            fullWidth={false}
+                            onPress={() => router.push('/upgrade')}
+                            style={{ alignSelf: 'flex-start' }}
+                          />
+                        ) : null}
+                      </View>
                     ) : null}
 
                     <View style={styles.lawFooter}>
                       <Button
-                        title="Áudio Neural • Em Breve"
-                        variant="secondary"
+                        title={
+                          audioLoadingId === art.id
+                            ? 'Gerando Áudio...'
+                            : isPlayingId(art.id)
+                              ? 'Pausar Áudio'
+                              : neuralAudioUnlocked
+                                ? 'Ouvir Áudio IA'
+                                : 'Áudio Neural (PRO)'
+                        }
+                        variant={isPlayingId(art.id) ? 'primary' : 'secondary'}
                         compact
                         fullWidth={false}
                         loading={audioLoadingId === art.id}
                         onPress={() => handleNeuralLawAudio(art)}
                         icon={
-                          neuralAudioUnlocked ? (
+                          isPlayingId(art.id) ? (
+                            <Pause size={14} color="#FFFFFF" />
+                          ) : neuralAudioUnlocked ? (
                             <Headphones size={14} color={colors.accentPrimary} />
                           ) : (
                             <Lock size={13} color={colors.accentAmber} />
@@ -899,6 +959,7 @@ export default function StudyTab() {
           visible={Boolean(inspectTopic)}
           animationType="fade"
           transparent
+          onRequestClose={() => setInspectTopic(null)}
         >
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>
@@ -958,7 +1019,12 @@ export default function StudyTab() {
         </Modal>
 
         {/* Modal Trocar Edital Principal */}
-        <Modal visible={pickerModalOpen} animationType="slide" transparent>
+        <Modal
+          visible={pickerModalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setPickerModalOpen(false)}
+        >
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -1035,75 +1101,91 @@ export default function StudyTab() {
         </Modal>
 
         {/* Modal Analisar Novo Edital com Upload PDF/TXT */}
-        <Modal visible={editalModalOpen} animationType="slide" transparent>
-          <View style={styles.modalBackdrop}>
-            <Card elevated hero style={styles.modalCard}>
-              <View style={styles.modalHead}>
-                <FileText size={20} color={colors.accentPrimary} />
-                <Text
-                  style={[styles.modalTitle, { color: colors.textPrimary }]}
-                >
-                  Analisar Novo Edital com IA
-                </Text>
-              </View>
+        <Modal
+          visible={editalModalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => {
+            if (!parsingEdital) setEditalModalOpen(false);
+          }}
+        >
+          <KeyboardAvoidingView
+            style={styles.modalBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Card elevated hero style={styles.modalCard}>
+                <View style={styles.modalHead}>
+                  <FileText size={20} color={colors.accentPrimary} />
+                  <Text
+                    style={[styles.modalTitle, { color: colors.textPrimary }]}
+                  >
+                    Analisar Novo Edital com IA
+                  </Text>
+                </View>
 
-              {parseError ? (
-                <Text style={{ color: colors.accentRed, fontSize: fontSize.xs }}>
-                  {parseError}
-                </Text>
-              ) : null}
+                {parseError ? (
+                  <Text style={{ color: colors.accentRed, fontSize: fontSize.xs }}>
+                    {parseError}
+                  </Text>
+                ) : null}
 
-              <Button
-                title={
-                  attachedFileMeta
-                    ? `${attachedFileMeta.name} (${attachedFileMeta.sizeLabel})`
-                    : 'Anexar PDF ou TXT do Edital'
-                }
-                variant="secondary"
-                compact
-                onPress={handleAttachDocument}
-                icon={<Upload size={15} color={colors.accentPrimary} />}
-              />
-
-              <InputField
-                label="Título do concurso"
-                placeholder="Ex: TJ-RJ Analista Judiciário"
-                value={newExamTitle}
-                onChangeText={setNewExamTitle}
-              />
-              <InputField
-                label="Banca organizadora"
-                placeholder="FGV, Cebraspe, FCC, Vunesp..."
-                value={newExamBanca}
-                onChangeText={setNewExamBanca}
-              />
-              <InputField
-                label="Conteúdo programático (ou PDF/TXT anexado)"
-                placeholder="Cole aqui as matérias do edital ou anexe um PDF (até 4 MB)..."
-                multiline
-                numberOfLines={4}
-                style={{ minHeight: 86, textAlignVertical: 'top' }}
-                value={newExamText}
-                onChangeText={setNewExamText}
-              />
-
-              <View style={styles.modalBtns}>
                 <Button
-                  title="Cancelar"
+                  title={
+                    attachedFileMeta
+                      ? `${attachedFileMeta.name} (${attachedFileMeta.sizeLabel})`
+                      : 'Anexar PDF ou TXT do Edital'
+                  }
                   variant="secondary"
-                  fullWidth={false}
-                  onPress={() => setEditalModalOpen(false)}
+                  compact
+                  onPress={handleAttachDocument}
+                  icon={<Upload size={15} color={colors.accentPrimary} />}
                 />
-                <Button
-                  title="Verticalizar & Definir"
-                  fullWidth={false}
-                  loading={parsingEdital}
-                  onPress={handleParseEdital}
-                  icon={<Sparkles size={15} color="#FFFFFF" />}
+
+                <InputField
+                  label="Título do concurso"
+                  placeholder="Ex: TJ-RJ Analista Judiciário"
+                  value={newExamTitle}
+                  onChangeText={setNewExamTitle}
                 />
-              </View>
-            </Card>
-          </View>
+                <InputField
+                  label="Banca organizadora"
+                  placeholder="FGV, Cebraspe, FCC, Vunesp..."
+                  value={newExamBanca}
+                  onChangeText={setNewExamBanca}
+                />
+                <InputField
+                  label="Conteúdo programático (ou PDF/TXT anexado)"
+                  placeholder="Cole aqui as matérias do edital ou anexe um PDF (até 4 MB)..."
+                  multiline
+                  numberOfLines={4}
+                  style={{ minHeight: 86, textAlignVertical: 'top' }}
+                  value={newExamText}
+                  onChangeText={setNewExamText}
+                />
+
+                <View style={styles.modalBtns}>
+                  <Button
+                    title="Cancelar"
+                    variant="secondary"
+                    fullWidth={false}
+                    disabled={parsingEdital}
+                    onPress={() => setEditalModalOpen(false)}
+                  />
+                  <Button
+                    title="Verticalizar & Definir"
+                    fullWidth={false}
+                    loading={parsingEdital}
+                    onPress={handleParseEdital}
+                    icon={<Sparkles size={15} color="#FFFFFF" />}
+                  />
+                </View>
+              </Card>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </AmbientCanvas>
@@ -1390,6 +1472,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
     justifyContent: 'center',
     padding: 16,
+  },
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   modalCard: { gap: 12 },
   modalHead: {

@@ -176,6 +176,7 @@ export default function MistakesScreen() {
           visible={Boolean(revancheEntry)}
           animationType="slide"
           transparent
+          onRequestClose={() => setRevancheEntry(null)}
         >
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>

@@ -101,10 +101,10 @@ export function findMatchingTopicIds(
   exam: ExamNotice,
   subjectName: string,
   topicName: string
-): Array<{ subjectId: string; topicId: string }> {
+): { subjectId: string; topicId: string }[] {
   const qSubWords = tokenizeKeywords(subjectName);
   const qTopWords = tokenizeKeywords(topicName);
-  const matches: Array<{ subjectId: string; topicId: string }> = [];
+  const matches: { subjectId: string; topicId: string }[] = [];
 
   for (const subject of exam.subjects || []) {
     const subWords = tokenizeKeywords(subject.name);

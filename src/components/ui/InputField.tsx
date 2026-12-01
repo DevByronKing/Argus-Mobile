@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { forwardRef, useState, type ComponentRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -10,87 +10,105 @@ import {
 import { Eye, EyeOff } from 'lucide-react-native';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
+export type TextInputRef = ComponentRef<typeof TextInput>;
+
 interface InputFieldProps extends TextInputProps {
   label?: string;
   helperText?: string;
   error?: string;
+  leftIcon?: React.ReactNode;
 }
 
-export function InputField({
-  label,
-  helperText,
-  error,
-  style,
-  secureTextEntry,
-  onFocus,
-  onBlur,
-  ...rest
-}: InputFieldProps) {
-  const { colors } = useAppTheme();
-  const [focused, setFocused] = useState(false);
-  const [hidden, setHidden] = useState(Boolean(secureTextEntry));
+export const InputField = forwardRef<TextInputRef, InputFieldProps>(
+  function InputField(
+    {
+      label,
+      helperText,
+      error,
+      leftIcon,
+      style,
+      secureTextEntry,
+      onFocus,
+      onBlur,
+      ...rest
+    },
+    ref
+  ) {
+    const { colors } = useAppTheme();
+    const [focused, setFocused] = useState(false);
+    const [hidden, setHidden] = useState(Boolean(secureTextEntry));
 
-  return (
-    <View style={styles.wrapper}>
-      {label ? (
-        <Text style={[styles.label, { color: colors.textSecondary }]}>
-          {label}
-        </Text>
-      ) : null}
-      <View style={styles.inputRow}>
-        <TextInput
-          placeholderTextColor={colors.textMuted}
-          secureTextEntry={secureTextEntry ? hidden : false}
-          onFocus={(e) => {
-            setFocused(true);
-            onFocus?.(e);
-          }}
-          onBlur={(e) => {
-            setFocused(false);
-            onBlur?.(e);
-          }}
-          style={[
-            styles.input,
-            secureTextEntry && styles.inputWithToggle,
-            {
-              backgroundColor: colors.bgInput,
-              borderColor: error
-                ? colors.accentRed
-                : focused
-                  ? colors.borderActive
-                  : colors.borderStrong,
-              color: colors.textPrimary,
-            },
-            style,
-          ]}
-          {...rest}
-        />
-        {secureTextEntry ? (
-          <Pressable
-            onPress={() => setHidden((h) => !h)}
-            hitSlop={10}
-            style={styles.eyeBtn}
-          >
-            {hidden ? (
-              <Eye size={18} color={colors.textMuted} />
-            ) : (
-              <EyeOff size={18} color={colors.accentPrimary} />
-            )}
-          </Pressable>
+    return (
+      <View style={styles.wrapper}>
+        {label ? (
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
+            {label}
+          </Text>
+        ) : null}
+        <View style={styles.inputRow}>
+          {leftIcon ? (
+            <View style={styles.leftIconWrap} pointerEvents="none">
+              {leftIcon}
+            </View>
+          ) : null}
+          <TextInput
+            ref={ref}
+            placeholderTextColor={colors.textMuted}
+            secureTextEntry={secureTextEntry ? hidden : false}
+            onFocus={(e) => {
+              setFocused(true);
+              onFocus?.(e);
+            }}
+            onBlur={(e) => {
+              setFocused(false);
+              onBlur?.(e);
+            }}
+            style={[
+              styles.input,
+              Boolean(leftIcon) && styles.inputWithLeftIcon,
+              secureTextEntry && styles.inputWithToggle,
+              {
+                backgroundColor: colors.bgInput,
+                borderColor: error
+                  ? colors.accentRed
+                  : focused
+                    ? colors.borderActive
+                    : colors.borderStrong,
+                color: colors.textPrimary,
+              },
+              style,
+            ]}
+            {...rest}
+          />
+          {secureTextEntry ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={hidden ? 'Mostrar senha' : 'Ocultar senha'}
+              onPress={() => setHidden((h) => !h)}
+              hitSlop={10}
+              style={styles.eyeBtn}
+            >
+              {hidden ? (
+                <Eye size={18} color={colors.textMuted} />
+              ) : (
+                <EyeOff size={18} color={colors.accentPrimary} />
+              )}
+            </Pressable>
+          ) : null}
+        </View>
+        {error ? (
+          <Text style={[styles.errorText, { color: colors.accentRed }]}>
+            {error}
+          </Text>
+        ) : helperText ? (
+          <Text style={[styles.helperText, { color: colors.textMuted }]}>
+            {helperText}
+          </Text>
         ) : null}
       </View>
-      {error ? (
-        <Text style={[styles.errorText, { color: colors.accentRed }]}>
-          {error}
-        </Text>
-      ) : helperText ? (
-        <Text style={[styles.helperText, { color: colors.textMuted }]}>
-          {helperText}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   wrapper: {
@@ -105,6 +123,13 @@ const styles = StyleSheet.create({
     position: 'relative',
     justifyContent: 'center',
   },
+  leftIconWrap: {
+    position: 'absolute',
+    left: 13,
+    zIndex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   input: {
     fontFamily: fonts.regular,
     borderWidth: 1,
@@ -112,6 +137,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: fontSize.base,
+  },
+  inputWithLeftIcon: {
+    paddingLeft: 40,
   },
   inputWithToggle: {
     paddingRight: 44,

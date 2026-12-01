@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Activity,
@@ -18,14 +20,18 @@ import {
   ChevronRight,
   Cloud,
   Crown,
+  ExternalLink,
+  FileText,
   Fingerprint,
   HelpCircle,
   LogOut,
   Moon,
   Radar,
   RefreshCw,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
+  Trash2,
   Trophy,
   Vibrate,
   WifiOff,
@@ -38,8 +44,10 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { InputField } from '@/components/ui/InputField';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { getGuardianById } from '@/lib/guardians';
+import { LEGAL_URLS } from '@/services/api';
 import { biometricsService } from '@/services/biometrics';
 import { haptics } from '@/services/haptics';
 import { notificationsService } from '@/services/notifications';
@@ -63,8 +71,10 @@ export default function ProfileTab() {
   const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const isRefreshingSession = useAuthStore((s) => s.isRefreshingSession);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const refreshSession = useAuthStore((s) => s.refreshSession);
   const logout = useAuthStore((s) => s.logout);
+  const deleteAccount = useAuthStore((s) => s.deleteAccount);
 
   const metrics = useStudyStore((s) => s.metrics);
   const mistakes = useStudyStore((s) => s.mistakes);
@@ -87,6 +97,11 @@ export default function ProfileTab() {
   const [syncNote, setSyncNote] = useState<string>('');
   const [prefNotice, setPrefNotice] = useState<string | null>(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState<boolean>(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState<string>('');
+  const [deleteReason, setDeleteReason] = useState<string>('');
+  const [deletingAccount, setDeletingAccount] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const guardian = useMemo(
     () => getGuardianById(profile.guardianAnimalId),
@@ -206,6 +221,46 @@ export default function ProfileTab() {
   const handleLogout = () => {
     haptics.tapMedium();
     setLogoutModalOpen(true);
+  };
+
+  const handleOpenDeleteModal = () => {
+    haptics.tapMedium();
+    setDeleteConfirmText('');
+    setDeleteReason('');
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deletingAccount) return;
+    if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') {
+      setDeleteError('Digite EXCLUIR em letras maiúsculas para confirmar.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      const result = await deleteAccount(deleteReason.trim() || undefined);
+      haptics.notifySuccess();
+      setDeleteModalOpen(false);
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          result.deletedImmediately
+            ? 'Conta excluída'
+            : 'Exclusão LGPD solicitada',
+          result.message
+        );
+      }
+      router.replace('/(auth)/login');
+    } catch (err: any) {
+      haptics.notifyError();
+      setDeleteError(
+        err?.message || 'Não foi possível concluir a exclusão agora.'
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   return (
@@ -625,15 +680,82 @@ export default function ProfileTab() {
             </Card>
           </View>
 
-          <Button
-            title="Encerrar Sessão"
-            variant="danger"
-            onPress={handleLogout}
-            icon={<LogOut size={17} color={colors.accentRed} />}
-          />
+          {/* Privacidade, Legal & Conformidade LGPD */}
+          <Card elevated style={styles.legalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                Privacidade & Legal (LGPD)
+              </Text>
+              <Badge label="LGPD" tone="green" />
+            </View>
+
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Abrir Política de Privacidade"
+              onPress={() => {
+                haptics.tapLight();
+                WebBrowser.openBrowserAsync(LEGAL_URLS.privacy);
+              }}
+              style={[
+                styles.legalRow,
+                { borderBottomColor: colors.borderSubtle },
+              ]}
+            >
+              <View style={styles.rowGap}>
+                <ShieldCheck size={18} color={colors.accentGreen} />
+                <Text style={[styles.menuText, { color: colors.textPrimary }]}>
+                  Política de Privacidade
+                </Text>
+              </View>
+              <ExternalLink size={16} color={colors.textMuted} />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Abrir Termos de Uso"
+              onPress={() => {
+                haptics.tapLight();
+                WebBrowser.openBrowserAsync(LEGAL_URLS.terms);
+              }}
+              style={styles.legalRowLast}
+            >
+              <View style={styles.rowGap}>
+                <FileText size={18} color={colors.accentPrimary} />
+                <Text style={[styles.menuText, { color: colors.textPrimary }]}>
+                  Termos de Uso
+                </Text>
+              </View>
+              <ExternalLink size={16} color={colors.textMuted} />
+            </Pressable>
+          </Card>
+
+          <View style={styles.accountDangerGap}>
+            <Button
+              title="Encerrar Sessão"
+              variant="secondary"
+              onPress={handleLogout}
+              icon={<LogOut size={17} color={colors.textPrimary} />}
+            />
+
+            <Button
+              title={
+                isAuthenticated
+                  ? 'Excluir Minha Conta (LGPD)'
+                  : 'Apagar Dados Locais (Visitante)'
+              }
+              variant="danger"
+              onPress={handleOpenDeleteModal}
+              icon={<Trash2 size={17} color={colors.accentRed} />}
+            />
+          </View>
         </ScrollView>
 
-        <Modal visible={logoutModalOpen} animationType="fade" transparent>
+        <Modal
+          visible={logoutModalOpen}
+          animationType="fade"
+          transparent
+          onRequestClose={() => setLogoutModalOpen(false)}
+        >
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>
               <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fontSize.lg }]}>
@@ -664,6 +786,108 @@ export default function ProfileTab() {
               </View>
             </Card>
           </View>
+        </Modal>
+
+        <Modal
+          visible={deleteModalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => {
+            if (!deletingAccount) setDeleteModalOpen(false);
+          }}
+        >
+          <KeyboardAvoidingView
+            style={styles.modalBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Card elevated hero style={styles.modalCard}>
+                <View style={styles.rowGap}>
+                  <Trash2 size={20} color={colors.accentRed} />
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { color: colors.accentRed, fontSize: fontSize.lg },
+                    ]}
+                  >
+                    {isAuthenticated
+                      ? 'Excluir Conta Permanentemente'
+                      : 'Apagar Dados Locais'}
+                  </Text>
+                </View>
+
+                <Text style={[styles.planDesc, { color: colors.textSecondary }]}>
+                  {isAuthenticated
+                    ? 'Esta ação é irreversível. Sua conta Argus, seu perfil, histórico de simulados, flashcards SM-2, caderno de erros e preferências locais serão excluídos conforme a LGPD.'
+                    : 'Todos os seus flashcards SM-2, caderno de erros, simulados e preferências armazenados localmente neste aparelho serão apagados.'}
+                </Text>
+
+                {deleteError ? (
+                  <View
+                    style={[
+                      styles.deleteErrorBox,
+                      { backgroundColor: colors.accentRedSoft },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.deleteErrorText,
+                        { color: colors.accentRed },
+                      ]}
+                    >
+                      {deleteError}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {isAuthenticated ? (
+                  <InputField
+                    label="Motivo (opcional)"
+                    placeholder="Conte-nos como podemos melhorar..."
+                    value={deleteReason}
+                    onChangeText={setDeleteReason}
+                  />
+                ) : null}
+
+                <InputField
+                  label='Digite "EXCLUIR" para confirmar'
+                  placeholder="EXCLUIR"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  value={deleteConfirmText}
+                  onChangeText={(txt) => {
+                    setDeleteConfirmText(txt);
+                    if (deleteError) setDeleteError(null);
+                  }}
+                />
+
+                <View style={styles.modalActions}>
+                  <Button
+                    title="Cancelar"
+                    variant="secondary"
+                    fullWidth={false}
+                    compact
+                    disabled={deletingAccount}
+                    onPress={() => setDeleteModalOpen(false)}
+                  />
+                  <Button
+                    title="Confirmar Exclusão"
+                    variant="danger"
+                    fullWidth={false}
+                    compact
+                    loading={deletingAccount}
+                    disabled={
+                      deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'
+                    }
+                    onPress={handleConfirmDeleteAccount}
+                  />
+                </View>
+              </Card>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </AmbientCanvas>
@@ -777,13 +1001,46 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     lineHeight: 17,
   },
+  legalCard: {
+    gap: 6,
+  },
+  legalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+  },
+  legalRowLast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 11,
+    paddingBottom: 2,
+  },
+  accountDangerGap: {
+    gap: 10,
+  },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
     justifyContent: 'center',
     padding: 16,
   },
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
   modalCard: { gap: 12 },
+  deleteErrorBox: {
+    padding: 10,
+    borderRadius: radius.md,
+  },
+  deleteErrorText: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+  },
   modalActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

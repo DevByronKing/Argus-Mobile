@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,20 +17,21 @@ import {
   Headphones,
   Layers,
   Lock,
+  Pause,
   Plus,
   Search,
   Sparkles,
 } from 'lucide-react-native';
+import { stripMarkdown } from '@/components/FormattedText';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
+import { useNeuralAudioPlayer } from '@/hooks/useNeuralAudioPlayer';
 import { INITIAL_MICRO_SUMMARIES } from '@/lib/data/summaries';
 import type { ExamNotice, SmartSubjectSummary } from '@/lib/types';
 import { aiApi } from '@/services/api';
-import {
-  canUseNeuralAudio,
-} from '@/services/elevenLabsAudio';
+import { canUseNeuralAudio } from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
@@ -60,13 +64,15 @@ export function SummariesView() {
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const recordArticleRead = useStudyStore((s) => s.recordArticleRead);
 
+  const {
+    loadingId: audioLoadingId,
+    notice: audioNotice,
+    isPlayingId,
+    toggleAudio,
+  } = useNeuralAudioPlayer();
+
   const [scope, setScope] = useState<'edital' | 'all'>('edital');
   const [query, setQuery] = useState('');
-  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
-  const [audioStatusMsg, setAudioStatusMsg] = useState<{
-    id: string;
-    text: string;
-  } | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
 
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -80,6 +86,18 @@ export function SummariesView() {
     hasActivePlan,
     Boolean(user?.isAdmin || user?.role === 'admin')
   );
+
+  const quickTopicSuggestions = useMemo(() => {
+    const list: { subject: string; topic: string }[] = [];
+    for (const sub of activeExam.subjects) {
+      for (const top of sub.topics) {
+        if (list.length < 4) {
+          list.push({ subject: sub.name, topic: top.name });
+        }
+      }
+    }
+    return list;
+  }, [activeExam]);
 
   const allSummaries = useMemo(
     () => [...customSummaries, ...INITIAL_MICRO_SUMMARIES],
@@ -105,18 +123,25 @@ export function SummariesView() {
 
   const handleNeuralAudio = async (item: SmartSubjectSummary) => {
     haptics.tapLight();
-    if (!neuralAudioUnlocked) {
-      setAudioStatusMsg({
-        id: item.id,
-        text: 'Áudio Neural (ElevenLabs) entrará em breve para assinantes PRO e Elite.',
-      });
-      return;
-    }
+    const spokenText = [
+      `${item.title}.`,
+      item.coreConcept || '',
+      item.keyPoints.length > 0
+        ? `Pontos-chave: ${item.keyPoints.join('. ')}.`
+        : '',
+      item.bancaTrapAlert
+        ? `Atenção à pegadinha da banca ${item.banca}: ${item.bancaTrapAlert}.`
+        : '',
+      item.mnemonic ? `Mnemônico: ${item.mnemonic}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
-    recordArticleRead();
-    setAudioStatusMsg({
+    await toggleAudio({
       id: item.id,
-      text: 'Áudio Neural (ElevenLabs) entrará em breve para assinantes PRO e Elite.',
+      text: spokenText,
+      unlocked: neuralAudioUnlocked,
+      onStart: () => recordArticleRead(),
     });
   };
 
@@ -136,6 +161,7 @@ export function SummariesView() {
   };
 
   const handleGenerateCustomSummary = async () => {
+    if (aiLoading) return;
     if (!aiTopic.trim()) {
       setAiError('Informe o tópico jurídico ou matéria que deseja sintetizar.');
       return;
@@ -155,10 +181,21 @@ export function SummariesView() {
         history: [],
       });
 
-      const lines = res.text
+      const cleanText = stripMarkdown(res.text || '');
+      const lines = cleanText
         .split('\n')
         .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
         .filter((l) => l.length > 12);
+
+      const trapLine = lines.find((l) =>
+        /pegadinha|atenção na prova|armadilha|⚠️/i.test(l)
+      );
+      const mnemonicLine = lines.find((l) =>
+        /mnemônico|macete|como não esquecer/i.test(l)
+      );
+      const contentLines = lines.filter(
+        (l) => l !== trapLine && l !== mnemonicLine
+      );
 
       const created: SmartSubjectSummary = {
         id: `sum-ai-${Date.now()}`,
@@ -167,14 +204,17 @@ export function SummariesView() {
         banca: activeExam.banca,
         title: `Resumo 80/20: ${aiTopic.trim()}`,
         incidence: 'Alta (80/20)',
-        coreConcept: lines[0] || res.text.slice(0, 180),
+        coreConcept: contentLines[0] || cleanText.slice(0, 180),
         keyPoints:
-          lines.slice(1, 5).length > 0
-            ? lines.slice(1, 5)
-            : [res.text.slice(0, 240)],
+          contentLines.slice(1, 5).length > 0
+            ? contentLines.slice(1, 5)
+            : [cleanText.slice(0, 240)],
         bancaTrapAlert:
-          lines[lines.length - 1] ||
+          trapLine?.replace(/^⚠️\s*/, '') ||
           `Atenção redobrada às exceções literais cobradas pela banca ${activeExam.banca}.`,
+        mnemonic: mnemonicLine
+          ? mnemonicLine.replace(/^(?:como não esquecer\s*\(macete\)|mnemônico|macete)\s*:\s*/i, '')
+          : undefined,
         isCustomAiGenerated: true,
         tags: [activeExam.banca],
       };
@@ -265,7 +305,6 @@ export function SummariesView() {
 
       {filtered.map((item) => {
         const isSaved = savedIds.includes(item.id);
-        const isLoadingAudio = audioLoadingId === item.id;
 
         return (
           <Card key={item.id} elevated style={styles.summaryCard}>
@@ -339,7 +378,7 @@ export function SummariesView() {
               </View>
             ) : null}
 
-            {audioStatusMsg?.id === item.id ? (
+            {audioNotice?.id === item.id ? (
               <View
                 style={[
                   styles.audioNoticeBox,
@@ -352,21 +391,40 @@ export function SummariesView() {
                     { color: colors.accentPrimary },
                   ]}
                 >
-                  {audioStatusMsg.text}
+                  {audioNotice.text}
                 </Text>
+                {audioNotice.requiresUpgrade ? (
+                  <Button
+                    title="Ver Planos PRO / Elite"
+                    compact
+                    fullWidth={false}
+                    onPress={() => router.push('/upgrade')}
+                    style={{ marginTop: 8, alignSelf: 'flex-start' }}
+                  />
+                ) : null}
               </View>
             ) : null}
 
             <View style={styles.cardFooter}>
               <Button
-                title="Áudio Neural • Em Breve"
-                variant="secondary"
+                title={
+                  audioLoadingId === item.id
+                    ? 'Gerando Áudio...'
+                    : isPlayingId(item.id)
+                      ? 'Pausar Áudio'
+                      : neuralAudioUnlocked
+                        ? 'Ouvir Áudio IA'
+                        : 'Áudio Neural (PRO)'
+                }
+                variant={isPlayingId(item.id) ? 'primary' : 'secondary'}
                 compact
                 fullWidth={false}
-                loading={isLoadingAudio}
+                loading={audioLoadingId === item.id}
                 onPress={() => handleNeuralAudio(item)}
                 icon={
-                  neuralAudioUnlocked ? (
+                  isPlayingId(item.id) ? (
+                    <Pause size={15} color="#FFFFFF" />
+                  ) : neuralAudioUnlocked ? (
                     <Headphones size={15} color={colors.accentPrimary} />
                   ) : (
                     <Lock size={14} color={colors.accentAmber} />
@@ -387,52 +445,111 @@ export function SummariesView() {
         );
       })}
 
-      <Modal visible={aiModalOpen} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <Card elevated hero style={styles.modalCard}>
-            <View style={styles.rowGap}>
-              <BookOpen size={20} color={colors.accentPrimary} />
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                Gerar Resumo 80/20 com IA
-              </Text>
-            </View>
+      <Modal
+        visible={aiModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => {
+          if (!aiLoading) setAiModalOpen(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Card elevated hero style={styles.modalCard}>
+              <View style={styles.rowGap}>
+                <BookOpen size={20} color={colors.accentPrimary} />
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                  Gerar Resumo 80/20 com IA
+                </Text>
+              </View>
 
-            {aiError ? (
-              <Text style={{ color: colors.accentRed, fontSize: fontSize.xs }}>
-                {aiError}
-              </Text>
-            ) : null}
+              {quickTopicSuggestions.length > 0 ? (
+                <View style={styles.quickPickWrap}>
+                  <Text
+                    style={[styles.quickPickLabel, { color: colors.textMuted }]}
+                  >
+                    Sugestões do seu edital ({activeExam.banca}):
+                  </Text>
+                  <View style={styles.quickPickRow}>
+                    {quickTopicSuggestions.map((s) => (
+                      <Pressable
+                        key={`${s.subject}-${s.topic}`}
+                        onPress={() => {
+                          haptics.tapLight();
+                          setAiSubject(s.subject);
+                          setAiTopic(s.topic);
+                          setAiError(null);
+                        }}
+                        style={[
+                          styles.quickPickChip,
+                          {
+                            backgroundColor: colors.bgElevated,
+                            borderColor: colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.quickPickText,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
+                          {s.topic}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
 
-            <InputField
-              label="Disciplina"
-              placeholder="Ex: Direito Constitucional"
-              value={aiSubject}
-              onChangeText={setAiSubject}
-            />
-            <InputField
-              label="Tópico de alta incidência"
-              placeholder="Ex: Controle Concentrado de Constitucionalidade (ADI/ADC)"
-              value={aiTopic}
-              onChangeText={setAiTopic}
-            />
+              {aiError ? (
+                <Text style={{ color: colors.accentRed, fontSize: fontSize.xs }}>
+                  {aiError}
+                </Text>
+              ) : null}
 
-            <View style={styles.modalBtns}>
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                fullWidth={false}
-                onPress={() => setAiModalOpen(false)}
+              <InputField
+                label="Disciplina"
+                placeholder="Ex: Direito Constitucional"
+                value={aiSubject}
+                onChangeText={setAiSubject}
               />
-              <Button
-                title="Sintetizar"
-                fullWidth={false}
-                loading={aiLoading}
-                onPress={handleGenerateCustomSummary}
-                icon={<Sparkles size={15} color="#FFFFFF" />}
+              <InputField
+                label="Tópico de alta incidência"
+                placeholder="Ex: Controle Concentrado de Constitucionalidade (ADI/ADC)"
+                value={aiTopic}
+                onChangeText={(txt) => {
+                  setAiTopic(txt);
+                  if (aiError) setAiError(null);
+                }}
               />
-            </View>
-          </Card>
-        </View>
+
+              <View style={styles.modalBtns}>
+                <Button
+                  title="Cancelar"
+                  variant="secondary"
+                  fullWidth={false}
+                  disabled={aiLoading}
+                  onPress={() => setAiModalOpen(false)}
+                />
+                <Button
+                  title="Sintetizar"
+                  fullWidth={false}
+                  loading={aiLoading}
+                  onPress={handleGenerateCustomSummary}
+                  icon={<Sparkles size={15} color="#FFFFFF" />}
+                />
+              </View>
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -572,11 +689,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
   },
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
   modalCard: { gap: 12 },
   modalTitle: {
     fontFamily: fonts.extrabold,
     fontSize: fontSize.lg,
     fontWeight: '800',
+  },
+  quickPickWrap: {
+    gap: 6,
+  },
+  quickPickLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+  },
+  quickPickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  quickPickChip: {
+    maxWidth: '100%',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  quickPickText: {
+    fontFamily: fonts.semibold,
+    fontSize: 11,
   },
   modalBtns: {
     flexDirection: 'row',

@@ -18,14 +18,14 @@ import { checkoutApi } from '@/services/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
 
-const PLANS: Array<{
+const PLANS: {
   id: SubscriptionPlan;
   name: string;
   price: string;
   badge: string;
   tone: 'amber' | 'blue' | 'brand' | 'green';
   features: string[];
-}> = [
+}[] = [
   {
     id: 'lancamento',
     name: 'Passe Até a Prova',
@@ -104,7 +104,7 @@ export default function UpgradeScreen() {
               </Text>
             </View>
             <Text style={[styles.infoSub, { color: colors.textSecondary }]}>
-              Após concluir o pagamento no navegador, toque em "Já paguei • Validar Plano" para sincronizar seu acesso.
+              {'Após concluir o pagamento no navegador, toque em "Já paguei • Validar Plano" para sincronizar seu acesso.'}
             </Text>
             <Button
               title="Já paguei • Validar Plano Agora"

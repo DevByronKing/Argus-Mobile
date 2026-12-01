@@ -65,9 +65,7 @@ interface StudyState {
     card: Omit<Flashcard, 'id' | 'repetitions' | 'easeFactor' | 'intervalDays'>
   ) => void;
   addFlashcardsBatch: (
-    cards: Array<
-      Omit<Flashcard, 'id' | 'repetitions' | 'easeFactor' | 'intervalDays'>
-    >
+    cards: Omit<Flashcard, 'id' | 'repetitions' | 'easeFactor' | 'intervalDays'>[]
   ) => void;
 
   metrics: UserMetrics;
@@ -113,6 +111,8 @@ interface StudyState {
 
   lastCloudSyncAt: string | null;
   setLastCloudSyncAt: (iso: string) => void;
+
+  resetAllLocalData: () => Promise<void>;
 }
 
 function applyMasteryToExam(
@@ -547,6 +547,37 @@ export const useStudyStore = create<StudyState>()(
 
       lastCloudSyncAt: null,
       setLastCloudSyncAt: (iso) => set({ lastCloudSyncAt: iso }),
+
+      resetAllLocalData: async () => {
+        setHapticsEnabledFlag(false);
+        set({
+          activeExam: INITIAL_EXAMS[0],
+          customExams: [],
+          globalCatalogExams: [],
+          catalogSource: 'offline',
+          catalogSyncedAt: null,
+          topicStats: {},
+          studyCycleMethod: 'ciclo_meirelles',
+          mistakes: INITIAL_MISTAKES,
+          flashcards: INITIAL_FLASHCARDS,
+          metrics: INITIAL_METRICS,
+          mockExamHistory: [],
+          customSummaries: [],
+          completedBlockIds: [],
+          discursiveHistory: [],
+          copilotMessages: [],
+          cachedQuestions: [],
+          dailyMissions: INITIAL_DAILY_MISSIONS,
+          dailyReminderEnabled: false,
+          dailyReminderHour: 19,
+          hapticsEnabled: false,
+          biometricLockEnabled: false,
+          lastCloudSyncAt: null,
+        });
+        await AsyncStorage.removeItem('argus-mobile-study-storage').catch(
+          () => {}
+        );
+      },
     }),
     {
       name: 'argus-mobile-study-storage',

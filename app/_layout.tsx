@@ -108,11 +108,7 @@ export default function RootLayout() {
     };
   }, [hydrateSession, refreshSession, handleOAuthToken]);
 
-  useEffect(() => {
-    if (!biometricLockEnabled && isBiometricLocked) {
-      setIsBiometricLocked(false);
-    }
-  }, [biometricLockEnabled, isBiometricLocked]);
+  const showBiometricLock = biometricLockEnabled && isBiometricLocked;
 
   return (
     <SafeAreaProvider>
@@ -147,7 +143,7 @@ export default function RootLayout() {
         <Stack.Screen name="upgrade" options={{ presentation: 'modal' }} />
       </Stack>
 
-      {isBiometricLocked && (
+      {showBiometricLock && (
         <View
           style={[
             styles.lockOverlay,

@@ -68,8 +68,19 @@ export default function RadarScreen() {
   }, []);
 
   useEffect(() => {
-    loadLiveRadar();
-  }, [loadLiveRadar]);
+    let mounted = true;
+    radarApi
+      .fetchConcursos()
+      .then((res) => {
+        if (!mounted || res.items.length === 0) return;
+        setRadarItems(res.items);
+        setCatalogSource(res.source);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -252,7 +263,12 @@ export default function RadarScreen() {
           )}
         </ScrollView>
 
-        <Modal visible={Boolean(selectedJob)} animationType="slide" transparent>
+        <Modal
+          visible={Boolean(selectedJob)}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setSelectedJob(null)}
+        >
           <View style={styles.modalBackdrop}>
             <Card elevated hero style={styles.modalCard}>
               <View style={styles.jobTop}>

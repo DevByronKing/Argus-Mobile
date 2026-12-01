@@ -15,7 +15,6 @@ import {
   ChevronRight,
   Clock,
   Moon,
-  ShieldCheck,
   Sparkles,
   Sun,
 } from 'lucide-react-native';
@@ -29,7 +28,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { GUARDIAN_ANIMALS, getGuardianById } from '@/lib/guardians';
+import { getGuardianById } from '@/lib/guardians';
 import {
   BANCAS_LIST,
   CAREER_OPTIONS,
@@ -83,7 +82,7 @@ export default function OnboardingScreen() {
     draft?.dailyHoursGoal || existingProfile.dailyHoursGoal || 4
   );
 
-  const initialFocusList = useMemo(() => {
+  const [focusSubjects, setFocusSubjects] = useState<string[]>(() => {
     if (draft?.focusSubjects && draft.focusSubjects.length > 0) {
       return draft.focusSubjects;
     }
@@ -98,9 +97,7 @@ export default function OnboardingScreen() {
         existingProfile.weakSubject ||
         FOCUS_AREA_OPTIONS[0],
     ];
-  }, []);
-
-  const [focusSubjects, setFocusSubjects] = useState<string[]>(initialFocusList);
+  });
   const [showAllCareers, setShowAllCareers] = useState(false);
   const [guardianId, setGuardianId] = useState<GuardianAnimalId>(
     draft?.guardianAnimalId || existingProfile.guardianAnimalId || 'gaviao'

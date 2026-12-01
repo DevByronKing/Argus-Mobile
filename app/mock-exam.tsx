@@ -256,7 +256,9 @@ export default function MockExamScreen() {
     haptics.notifySuccess();
   };
 
-  finishRef.current = handleFinishExam;
+  useEffect(() => {
+    finishRef.current = handleFinishExam;
+  });
 
   useEffect(() => {
     if (viewMode !== 'in_progress') return;
@@ -264,7 +266,7 @@ export default function MockExamScreen() {
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          finishRef.current();
+          queueMicrotask(() => finishRef.current());
           return 0;
         }
         return prev - 1;
@@ -304,14 +306,14 @@ export default function MockExamScreen() {
   const handleExportWrongToSrsAndMistakes = () => {
     if (exportedSrs) return;
     const today = new Date().toISOString().split('T')[0];
-    const cardsToCreate: Array<{
+    const cardsToCreate: {
       subjectName: string;
       topicName: string;
       front: string;
       back: string;
       errorOriginQuestionId?: string;
       nextReviewDate: string;
-    }> = [];
+    }[] = [];
 
     selectedExam.questions.forEach((q) => {
       const ans = answers[q.id];
@@ -658,7 +660,12 @@ export default function MockExamScreen() {
           </ScrollView>
 
           {/* Modal Folha de Respostas */}
-          <Modal visible={sheetOpen} animationType="slide" transparent>
+          <Modal
+            visible={sheetOpen}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setSheetOpen(false)}
+          >
             <View style={styles.modalBackdrop}>
               <Card elevated hero style={styles.modalCard}>
                 <Text
@@ -674,7 +681,10 @@ export default function MockExamScreen() {
                   {flaggedCount} em revisão
                 </Text>
 
-                <View style={styles.sheetGrid}>
+                <ScrollView
+                  style={{ maxHeight: 320 }}
+                  contentContainerStyle={styles.sheetGrid}
+                >
                   {selectedExam.questions.map((q, idx) => {
                     const ans = answers[q.id];
                     const hasAns = Boolean(ans?.selectedOptionId);
@@ -714,7 +724,7 @@ export default function MockExamScreen() {
                       </Pressable>
                     );
                   })}
-                </View>
+                </ScrollView>
 
                 <View style={styles.modalActions}>
                   <Button
@@ -738,7 +748,12 @@ export default function MockExamScreen() {
           </Modal>
 
           {/* Modal Confirmar Entrega */}
-          <Modal visible={confirmFinishOpen} animationType="fade" transparent>
+          <Modal
+            visible={confirmFinishOpen}
+            animationType="fade"
+            transparent
+            onRequestClose={() => setConfirmFinishOpen(false)}
+          >
             <View style={styles.modalBackdrop}>
               <Card elevated hero style={styles.modalCard}>
                 <View style={styles.rowGap}>

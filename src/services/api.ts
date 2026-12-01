@@ -13,6 +13,11 @@ export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL || 'https://argus-edu.vercel.app'
 ).replace(/\/$/, '');
 
+export const LEGAL_URLS = {
+  privacy: `${API_BASE_URL}/privacidade`,
+  terms: `${API_BASE_URL}/termos`,
+} as const;
+
 export interface LegalDiagnosticResponse {
   source?: string;
   errorType: 'pegadinha_banca' | 'lacuna_teorica' | 'leitura_apressada' | 'curva_esquecimento';
@@ -96,11 +101,12 @@ async function apiFetch<T>(
         'TIMEOUT'
       );
     }
-    throw new ApiError(
-      err?.message || 'Falha de conexão com o servidor Argus.',
-      0,
-      'NETWORK_ERROR'
-    );
+    const rawMessage = String(err?.message || '');
+    const friendlyMessage =
+      !rawMessage || /network request failed|failed to fetch|load failed/i.test(rawMessage)
+        ? 'Falha de conexão com o servidor Argus. Verifique sua internet e tente novamente.'
+        : rawMessage;
+    throw new ApiError(friendlyMessage, 0, 'NETWORK_ERROR');
   } finally {
     clearTimeout(timer);
   }
@@ -169,6 +175,62 @@ export const authApi = {
       }
     );
   },
+
+  async deleteAccount(params?: {
+    email?: string;
+    name?: string;
+    reason?: string;
+  }): Promise<{
+    deletedImmediately: boolean;
+    requestedViaSupport: boolean;
+    message: string;
+  }> {
+    try {
+      const res = await apiFetch<{ success?: boolean; message?: string }>(
+        '/api/auth/delete-account',
+        {
+          method: 'DELETE',
+          timeoutMs: 15000,
+          body: JSON.stringify({ reason: params?.reason || '' }),
+        }
+      );
+      await secureStorage.deleteToken();
+      return {
+        deletedImmediately: true,
+        requestedViaSupport: false,
+        message:
+          res?.message ||
+          'Sua conta e seus dados pessoais foram excluídos permanentemente.',
+      };
+    } catch (err: any) {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
+        let ticketSent = false;
+        if (params?.email) {
+          try {
+            await supportApi.openTicket({
+              studentName: params.name || 'Aluno Argus',
+              studentEmail: params.email,
+              category: 'Exclusão de Conta (LGPD)',
+              message: `Solicitação de exclusão definitiva de conta e dados pessoais (LGPD) enviada via Argus Mobile.${params.reason ? ` Motivo informado: ${params.reason}` : ''}`,
+              currentTab: 'profile',
+            });
+            ticketSent = true;
+          } catch {
+            // Prossegue com limpeza local mesmo sem rede
+          }
+        }
+        await secureStorage.deleteToken();
+        return {
+          deletedImmediately: false,
+          requestedViaSupport: ticketSent,
+          message: ticketSent
+            ? 'Todos os seus dados locais foram removidos deste aparelho e sua solicitação de exclusão definitiva (LGPD) foi protocolada junto à equipe Argus.'
+            : 'Seus dados locais foram removidos deste aparelho. Para concluir a exclusão na nuvem, acesse argus-edu.vercel.app/privacidade ou o suporte Argus.',
+        };
+      }
+      throw err;
+    }
+  },
 };
 
 export const questionsApi = {
@@ -189,7 +251,7 @@ export const questionsApi = {
     try {
       const data = await apiFetch<{ success: boolean; questions?: Question[] }>(
         `/api/questions?${query.toString()}`,
-        { method: 'GET', timeoutMs: 8000 }
+        { method: 'GET', timeoutMs: 10000 }
       );
       if (Array.isArray(data?.questions) && data.questions.length > 0) {
         return { questions: data.questions, source: 'api' };
@@ -235,7 +297,7 @@ export const aiApi = {
       data: LegalDiagnosticResponse;
     }>('/api/diagnosis', {
       method: 'POST',
-      timeoutMs: 22000,
+      timeoutMs: 35000,
       body: JSON.stringify(payload),
     });
     return res.data;
@@ -245,7 +307,7 @@ export const aiApi = {
     query: string;
     studentProfile: Record<string, any>;
     examContext: Record<string, any>;
-    history: Array<{ sender: 'user' | 'assistant'; text: string }>;
+    history: { sender: 'user' | 'assistant'; text: string }[];
   }): Promise<{
     text: string;
     source?: string;
@@ -253,13 +315,20 @@ export const aiApi = {
   }> {
     const res = await apiFetch<any>('/api/copilot', {
       method: 'POST',
-      timeoutMs: 20000,
+      timeoutMs: 45000,
       body: JSON.stringify(payload),
     });
+    const recommended = res.quickAction || res.recommendedAction;
+    const quickAction = recommended?.label
+      ? {
+          label: recommended.label,
+          actionTab: recommended.actionTab || recommended.tab || 'simulator',
+        }
+      : undefined;
     return {
       text: res.text || res.reply || res.response || '',
       source: res.source,
-      quickAction: res.quickAction,
+      quickAction,
     };
   },
 
@@ -268,7 +337,7 @@ export const aiApi = {
     promptTitle: string;
     banca: string;
     motivatingText: string;
-    mandatoryTopics: Array<{ id: string; description: string; maxPoints: number }>;
+    mandatoryTopics: { id: string; description: string; maxPoints: number }[];
     minLines: number;
     maxLines: number;
     totalLinesUsed: number;
@@ -279,7 +348,7 @@ export const aiApi = {
       source?: string;
     }>('/api/discursive', {
       method: 'POST',
-      timeoutMs: 28000,
+      timeoutMs: 45000,
       body: JSON.stringify(payload),
     });
     return { evaluation: res.data, source: res.source };
@@ -299,7 +368,7 @@ export const editalApi = {
       }>('/api/edital', {
         method: 'GET',
         skipAuth: true,
-        timeoutMs: 8000,
+        timeoutMs: 10000,
       });
       if (Array.isArray(res?.editais) && res.editais.length > 0) {
         return {
@@ -325,7 +394,7 @@ export const editalApi = {
       '/api/edital',
       {
         method: 'POST',
-        timeoutMs: 30000,
+        timeoutMs: 45000,
         body: JSON.stringify(payload),
       }
     );

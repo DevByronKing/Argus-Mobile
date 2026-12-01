@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,9 +12,13 @@ import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  AlertCircle,
   ArrowRight,
   Lock,
+  LogIn,
+  Mail,
   Moon,
+  ShieldCheck,
   Sparkles,
   Sun,
 } from 'lucide-react-native';
@@ -25,11 +29,19 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
-import { InputField } from '@/components/ui/InputField';
+import { InputField, type TextInputRef } from '@/components/ui/InputField';
+import { LEGAL_URLS } from '@/services/api';
 import { haptics } from '@/services/haptics';
-import { getSupabaseOAuthUrl } from '@/services/supabaseSync';
+import {
+  getSupabaseOAuthUrl,
+  isSupabaseConfigured,
+} from '@/services/supabaseSync';
 import { useAuthStore } from '@/store/useAuthStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
+
+WebBrowser.maybeCompleteAuthSession();
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -38,9 +50,13 @@ export default function LoginScreen() {
   const enterDemoMode = useAuthStore((s) => s.enterDemoMode);
   const handleOAuthToken = useAuthStore((s) => s.handleOAuthToken);
 
+  const passwordRef = useRef<TextInputRef>(null);
+  const googleEnabled = isSupabaseConfigured();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const routeAfterEntry = () => {
@@ -49,34 +65,43 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async () => {
+    if (loading || googleLoading) return;
     setError(null);
-    if (!email.trim() || !password) {
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       setError('Informe seu e-mail e senha para entrar.');
+      haptics.notifyWarning();
+      return;
+    }
+
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError('Digite um endereço de e-mail válido.');
       haptics.notifyWarning();
       return;
     }
 
     setLoading(true);
     try {
-      await login(email.trim().toLowerCase(), password);
+      await login(normalizedEmail, password);
       haptics.notifySuccess();
       routeAfterEntry();
     } catch (err: any) {
       haptics.notifyError();
-      setError(err?.message || 'Credenciais inválidas ou erro de rede.');
+      setError(err?.message || 'Credenciais inválidas ou erro de conexão.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleLogin = async () => {
+    if (loading || googleLoading) return;
     setError(null);
+    setGoogleLoading(true);
     try {
       const oauthUrl = await getSupabaseOAuthUrl('argus-app://auth/callback');
       if (!oauthUrl) {
-        setError(
-          'Login com Google requer EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY no .env.local. Entre com E-mail e Senha ou use o Modo Visitante.'
-        );
+        setError('Autenticação Google indisponível no momento.');
         return;
       }
 
@@ -93,11 +118,14 @@ export default function LoginScreen() {
         }
       }
     } catch {
-      setError('Não foi possível abrir a autenticação Google.');
+      setError('Não foi possível concluir a autenticação com o Google.');
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
   const handleDemo = () => {
+    if (loading || googleLoading) return;
     haptics.tapMedium();
     enterDemoMode();
     routeAfterEntry();
@@ -107,51 +135,65 @@ export default function LoginScreen() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <View style={styles.topRow}>
-          <Badge label="Acelerador de Precisão • Bancas 2026" tone="brand" hasDot />
+          <Badge label="Argus • Bancas 2026" tone="brand" hasDot />
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'
+            }
+            hitSlop={8}
             onPress={() => {
               haptics.tapLight();
               toggleTheme();
             }}
-            style={[
+            style={({ pressed }) => [
               styles.themeBtn,
               {
                 backgroundColor: colors.bgSurface,
                 borderColor: colors.borderStrong,
               },
+              pressed && { opacity: 0.78, transform: [{ scale: 0.95 }] },
             ]}
           >
             {isDark ? (
-              <Sun size={16} color="#FBBF24" />
+              <Sun size={17} color="#FBBF24" />
             ) : (
-              <Moon size={16} color="#2563EB" />
+              <Moon size={17} color="#2563EB" />
             )}
           </Pressable>
         </View>
 
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
             <View style={styles.hero}>
-              <ArgusLogo size={64} showWordmark subtitle="Acelerador Cognitivo" />
-              <GoogleAIEngineBadge variant="hero" style={{ marginTop: 14 }} />
+              <ArgusLogo
+                size={54}
+                showWordmark
+                subtitle="Acelerador Cognitivo"
+              />
+              <GoogleAIEngineBadge variant="compact" style={styles.aiBadge} />
             </View>
 
             <Card elevated hero style={styles.card}>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                Entrar no Ecossistema Argus
-              </Text>
-              <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                Inteligência artificial aplicada a estudos de alta performance para concursos públicos.
-              </Text>
+              <View style={styles.cardHead}>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Acesse sua conta
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                  Sincronize seu edital, simulados e flashcards com o Argus Web.
+                </Text>
+              </View>
 
               {error ? (
                 <View
+                  accessibilityRole="alert"
                   style={[
                     styles.errorBox,
                     {
@@ -160,6 +202,7 @@ export default function LoginScreen() {
                     },
                   ]}
                 >
+                  <AlertCircle size={16} color={colors.accentRed} />
                   <Text style={[styles.errorText, { color: colors.accentRed }]}>
                     {error}
                   </Text>
@@ -170,61 +213,159 @@ export default function LoginScreen() {
                 <InputField
                   label="E-mail"
                   placeholder="voce@email.com"
+                  leftIcon={<Mail size={16} color={colors.textMuted} />}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
                   keyboardType="email-address"
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  editable={!loading && !googleLoading}
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(txt) => {
+                    setEmail(txt);
+                    if (error) setError(null);
+                  }}
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                 />
 
-                <InputField
-                  label="Senha"
-                  placeholder="Sua senha"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  secureTextEntry
-                  value={password}
-                  onChangeText={setPassword}
-                />
+                <View style={styles.passwordGroup}>
+                  <InputField
+                    ref={passwordRef}
+                    label="Senha"
+                    placeholder="Digite sua senha"
+                    leftIcon={<Lock size={16} color={colors.textMuted} />}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="password"
+                    textContentType="password"
+                    secureTextEntry
+                    returnKeyType="done"
+                    editable={!loading && !googleLoading}
+                    value={password}
+                    onChangeText={(txt) => {
+                      setPassword(txt);
+                      if (error) setError(null);
+                    }}
+                    onSubmitEditing={handleLogin}
+                  />
 
-                <Pressable
-                  onPress={() => router.push('/(auth)/forgot-password')}
-                  style={styles.forgotLink}
-                >
-                  <Text
-                    style={[styles.forgotText, { color: colors.accentPrimary }]}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Esqueci minha senha"
+                    hitSlop={8}
+                    onPress={() => {
+                      haptics.tapLight();
+                      router.push('/(auth)/forgot-password');
+                    }}
+                    style={styles.forgotLink}
                   >
-                    Esqueci minha senha
-                  </Text>
-                </Pressable>
+                    <Text
+                      style={[
+                        styles.forgotText,
+                        { color: colors.accentPrimary },
+                      ]}
+                    >
+                      Esqueci minha senha
+                    </Text>
+                  </Pressable>
+                </View>
 
                 <Button
                   title="Entrar na Plataforma"
                   onPress={handleLogin}
                   loading={loading}
-                  icon={<Lock size={17} color="#FFFFFF" />}
+                  disabled={googleLoading}
+                  icon={<LogIn size={17} color="#FFFFFF" />}
                 />
 
-                <Button
-                  title="Continuar com Google"
-                  variant="secondary"
-                  onPress={handleGoogleLogin}
-                  icon={<GoogleLogo size={18} />}
-                />
+                <View style={styles.dividerRow}>
+                  <View
+                    style={[
+                      styles.dividerLine,
+                      { backgroundColor: colors.borderSubtle },
+                    ]}
+                  />
+                  <Text
+                    style={[styles.dividerLabel, { color: colors.textMuted }]}
+                  >
+                    ou
+                  </Text>
+                  <View
+                    style={[
+                      styles.dividerLine,
+                      { backgroundColor: colors.borderSubtle },
+                    ]}
+                  />
+                </View>
+
+                {googleEnabled ? (
+                  <Button
+                    title="Continuar com Google"
+                    variant="secondary"
+                    loading={googleLoading}
+                    disabled={loading}
+                    onPress={handleGoogleLogin}
+                    icon={<GoogleLogo size={18} />}
+                  />
+                ) : null}
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Entrar no Modo Visitante sem cadastro"
+                  onPress={handleDemo}
+                  disabled={loading || googleLoading}
+                  style={({ pressed }) => [
+                    styles.guestBtn,
+                    {
+                      backgroundColor: colors.bgElevated,
+                      borderColor: colors.borderStrong,
+                    },
+                    pressed && { opacity: 0.85, transform: [{ scale: 0.985 }] },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.guestIconWrap,
+                      { backgroundColor: colors.accentGreenSoft },
+                    ]}
+                  >
+                    <Sparkles size={16} color={colors.accentGreen} />
+                  </View>
+                  <View style={styles.guestTextBox}>
+                    <Text
+                      style={[
+                        styles.guestTitle,
+                        { color: colors.textPrimary },
+                      ]}
+                    >
+                      Entrar no Modo Visitante
+                    </Text>
+                    <Text
+                      style={[styles.guestSub, { color: colors.textMuted }]}
+                    >
+                      Teste simulados, flashcards SM-2 e IA sem cadastro
+                    </Text>
+                  </View>
+                  <ArrowRight size={16} color={colors.textMuted} />
+                </Pressable>
               </View>
             </Card>
 
             <View style={styles.footerActions}>
-              <Button
-                title="Fazer Diagnóstico Grátis (Modo Visitante)"
-                variant="ghost"
-                onPress={handleDemo}
-                icon={<Sparkles size={16} color={colors.accentGreen} />}
-              />
-
               <Pressable
-                onPress={() => router.push('/(auth)/register')}
-                style={styles.registerRow}
+                accessibilityRole="button"
+                accessibilityLabel="Criar nova conta Argus"
+                hitSlop={8}
+                onPress={() => {
+                  haptics.tapLight();
+                  router.push('/(auth)/register');
+                }}
+                style={({ pressed }) => [
+                  styles.registerRow,
+                  pressed && { opacity: 0.75 },
+                ]}
               >
                 <Text
                   style={[
@@ -241,6 +382,55 @@ export default function LoginScreen() {
                 </Text>
                 <ArrowRight size={15} color={colors.accentPrimary} />
               </Pressable>
+
+              <View style={styles.trustRow}>
+                <ShieldCheck size={13} color={colors.accentGreen} />
+                <Text style={[styles.trustText, { color: colors.textMuted }]}>
+                  Conexão segura • Mesma conta do Argus Web
+                </Text>
+              </View>
+
+              <View style={styles.legalLinksRow}>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel="Abrir Termos de Uso"
+                  hitSlop={6}
+                  onPress={() => {
+                    haptics.tapLight();
+                    WebBrowser.openBrowserAsync(LEGAL_URLS.terms);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.legalLinkText,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Termos de Uso
+                  </Text>
+                </Pressable>
+                <Text style={[styles.legalDot, { color: colors.textMuted }]}>
+                  •
+                </Text>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel="Abrir Política de Privacidade"
+                  hitSlop={6}
+                  onPress={() => {
+                    haptics.tapLight();
+                    WebBrowser.openBrowserAsync(LEGAL_URLS.privacy);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.legalLinkText,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Política de Privacidade
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -256,13 +446,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
+    paddingBottom: 4,
   },
   themeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -271,67 +462,119 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 18,
-    paddingVertical: 10,
-    gap: 12,
+    paddingTop: 8,
+    paddingBottom: 24,
+    gap: 16,
   },
   hero: {
     alignItems: 'center',
-    gap: 6,
   },
-  headline: {
-    fontFamily: fonts.extrabold,
-    fontSize: fontSize.md,
-    fontWeight: '800',
-    textAlign: 'center',
-    lineHeight: 22,
-    letterSpacing: -0.3,
-    paddingHorizontal: 8,
+  aiBadge: {
+    marginTop: 10,
   },
   card: {
-    gap: 9,
-    padding: 16,
+    gap: 14,
+    padding: 18,
+  },
+  cardHead: {
+    gap: 4,
   },
   cardTitle: {
     fontFamily: fonts.extrabold,
-    fontSize: fontSize.lg,
+    fontSize: fontSize.xl,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
   },
   cardSub: {
     fontFamily: fonts.regular,
     fontSize: fontSize.xs,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
     borderWidth: 1,
     borderRadius: radius.md,
-    padding: 10,
+    padding: 11,
   },
   errorText: {
+    flex: 1,
     fontFamily: fonts.semibold,
     fontSize: fontSize.xs,
+    lineHeight: 17,
   },
   form: {
-    gap: 10,
-    marginTop: 2,
+    gap: 12,
+  },
+  passwordGroup: {
+    gap: 6,
   },
   forgotLink: {
     alignSelf: 'flex-end',
+    paddingVertical: 2,
   },
   forgotText: {
     fontFamily: fonts.bold,
     fontSize: fontSize.xs,
     fontWeight: '700',
   },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 2,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  dividerLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.xs,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  guestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  guestIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestTextBox: {
+    flex: 1,
+    gap: 1,
+  },
+  guestTitle: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.sm,
+    fontWeight: '700',
+  },
+  guestSub: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 15,
+  },
   footerActions: {
-    gap: 4,
+    gap: 8,
     alignItems: 'center',
   },
   registerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
   },
   registerPrompt: {
     fontFamily: fonts.medium,
@@ -341,5 +584,29 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: fontSize.sm,
     fontWeight: '800',
+  },
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  trustText: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  legalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  legalLinkText: {
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    textDecorationLine: 'underline',
+  },
+  legalDot: {
+    fontSize: 11,
   },
 });

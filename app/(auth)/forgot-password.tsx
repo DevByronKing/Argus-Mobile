@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ExternalLink, Mail } from 'lucide-react-native';
@@ -21,12 +28,14 @@ export default function ForgotPasswordScreen() {
   const [needsWebCaptcha, setNeedsWebCaptcha] = useState(false);
 
   const handleSubmit = async () => {
+    if (loading) return;
     setFeedback(null);
     setError(null);
     setNeedsWebCaptcha(false);
 
-    if (!email.trim() || !email.includes('@')) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('Informe um e-mail válido.');
+      haptics.notifyWarning();
       return;
     }
 
@@ -57,71 +66,88 @@ export default function ForgotPasswordScreen() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <ScreenHeader title="Recuperar senha" showBack />
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <Card elevated style={styles.card}>
-            <Text style={[styles.desc, { color: colors.textSecondary }]}>
-              Informe o e-mail da sua conta Argus para receber o link de redefinição.
-            </Text>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Card elevated style={styles.card}>
+              <Text style={[styles.desc, { color: colors.textSecondary }]}>
+                Informe o e-mail da sua conta Argus para receber o link de redefinição.
+              </Text>
 
-            {feedback ? (
-              <View
-                style={[
-                  styles.box,
-                  {
-                    backgroundColor: colors.accentGreenSoft,
-                    borderColor: 'rgba(16, 185, 129, 0.35)',
-                  },
-                ]}
-              >
-                <Text style={[styles.boxText, { color: colors.accentGreen }]}>
-                  {feedback}
-                </Text>
-              </View>
-            ) : null}
+              {feedback ? (
+                <View
+                  style={[
+                    styles.box,
+                    {
+                      backgroundColor: colors.accentGreenSoft,
+                      borderColor: 'rgba(16, 185, 129, 0.35)',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.boxText, { color: colors.accentGreen }]}>
+                    {feedback}
+                  </Text>
+                </View>
+              ) : null}
 
-            {error ? (
-              <View
-                style={[
-                  styles.box,
-                  {
-                    backgroundColor: colors.accentRedSoft,
-                    borderColor: 'rgba(225, 29, 72, 0.35)',
-                  },
-                ]}
-              >
-                <Text style={[styles.boxText, { color: colors.accentRed }]}>
-                  {error}
-                </Text>
-                {needsWebCaptcha ? (
-                  <Button
-                    title="Recuperar pelo Portal Web"
-                    variant="secondary"
-                    compact
-                    onPress={() => WebBrowser.openBrowserAsync(API_BASE_URL)}
-                    icon={<ExternalLink size={15} color={colors.textPrimary} />}
-                    style={{ marginTop: 10 }}
-                  />
-                ) : null}
-              </View>
-            ) : null}
+              {error ? (
+                <View
+                  style={[
+                    styles.box,
+                    {
+                      backgroundColor: colors.accentRedSoft,
+                      borderColor: 'rgba(225, 29, 72, 0.35)',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.boxText, { color: colors.accentRed }]}>
+                    {error}
+                  </Text>
+                  {needsWebCaptcha ? (
+                    <Button
+                      title="Recuperar pelo Portal Web"
+                      variant="secondary"
+                      compact
+                      onPress={() => WebBrowser.openBrowserAsync(API_BASE_URL)}
+                      icon={<ExternalLink size={15} color={colors.textPrimary} />}
+                      style={{ marginTop: 10 }}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
 
-            <InputField
-              label="E-mail cadastrado"
-              placeholder="voce@email.com"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-            />
+              <InputField
+                label="E-mail cadastrado"
+                placeholder="voce@email.com"
+                leftIcon={<Mail size={16} color={colors.textMuted} />}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+                keyboardType="email-address"
+                returnKeyType="send"
+                value={email}
+                onChangeText={(txt) => {
+                  setEmail(txt);
+                  if (error) setError(null);
+                }}
+                onSubmitEditing={handleSubmit}
+              />
 
-            <Button
-              title="Enviar instruções"
-              onPress={handleSubmit}
-              loading={loading}
-              icon={<Mail size={17} color="#FFFFFF" />}
-            />
-          </Card>
-        </ScrollView>
+              <Button
+                title="Enviar instruções"
+                onPress={handleSubmit}
+                loading={loading}
+                icon={<Mail size={17} color="#FFFFFF" />}
+              />
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </AmbientCanvas>
   );
@@ -129,6 +155,7 @@ export default function ForgotPasswordScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  flex: { flex: 1 },
   scroll: { padding: 16 },
   card: { gap: 14 },
   desc: {

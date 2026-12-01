@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Send } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
@@ -25,6 +32,7 @@ export default function SupportScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSend = async () => {
+    if (loading) return;
     setSuccessMsg(null);
     setErrorMsg(null);
     if (!email.trim().includes('@') || message.trim().length < 6) {
@@ -66,61 +74,70 @@ export default function SupportScreen() {
           subtitle="Atendimento Argus"
           showBack
         />
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <Card elevated style={styles.card}>
-            {successMsg ? (
-              <View
-                style={[
-                  styles.box,
-                  { backgroundColor: colors.accentGreenSoft },
-                ]}
-              >
-                <Text style={[styles.boxText, { color: colors.accentGreen }]}>
-                  {successMsg}
-                </Text>
-              </View>
-            ) : null}
-            {errorMsg ? (
-              <View
-                style={[styles.box, { backgroundColor: colors.accentRedSoft }]}
-              >
-                <Text style={[styles.boxText, { color: colors.accentRed }]}>
-                  {errorMsg}
-                </Text>
-              </View>
-            ) : null}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Card elevated style={styles.card}>
+              {successMsg ? (
+                <View
+                  style={[
+                    styles.box,
+                    { backgroundColor: colors.accentGreenSoft },
+                  ]}
+                >
+                  <Text style={[styles.boxText, { color: colors.accentGreen }]}>
+                    {successMsg}
+                  </Text>
+                </View>
+              ) : null}
+              {errorMsg ? (
+                <View
+                  style={[styles.box, { backgroundColor: colors.accentRedSoft }]}
+                >
+                  <Text style={[styles.boxText, { color: colors.accentRed }]}>
+                    {errorMsg}
+                  </Text>
+                </View>
+              ) : null}
 
-            <InputField
-              label="Seu e-mail de retorno"
-              placeholder="voce@email.com"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-            />
-            <InputField
-              label="Assunto / Categoria"
-              value={category}
-              onChangeText={setCategory}
-            />
-            <InputField
-              label="Descreva sua solicitação"
-              placeholder="Ex: Paguei via Pix e gostaria de confirmar a ativação..."
-              multiline
-              numberOfLines={5}
-              style={{ minHeight: 110, textAlignVertical: 'top' }}
-              value={message}
-              onChangeText={setMessage}
-            />
+              <InputField
+                label="Seu e-mail de retorno"
+                placeholder="voce@email.com"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                value={email}
+                onChangeText={setEmail}
+              />
+              <InputField
+                label="Assunto / Categoria"
+                value={category}
+                onChangeText={setCategory}
+              />
+              <InputField
+                label="Descreva sua solicitação"
+                placeholder="Ex: Paguei via Pix e gostaria de confirmar a ativação..."
+                multiline
+                numberOfLines={5}
+                style={{ minHeight: 110, textAlignVertical: 'top' }}
+                value={message}
+                onChangeText={setMessage}
+              />
 
-            <Button
-              title="Enviar Chamado"
-              loading={loading}
-              onPress={handleSend}
-              icon={<Send size={16} color="#FFFFFF" />}
-            />
-          </Card>
-        </ScrollView>
+              <Button
+                title="Enviar Chamado"
+                loading={loading}
+                onPress={handleSend}
+                icon={<Send size={16} color="#FFFFFF" />}
+              />
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </AmbientCanvas>
   );
@@ -128,6 +145,7 @@ export default function SupportScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  flex: { flex: 1 },
   scroll: { padding: 16 },
   card: { gap: 14 },
   box: {

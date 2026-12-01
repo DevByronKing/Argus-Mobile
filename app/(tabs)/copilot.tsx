@@ -13,12 +13,22 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BrainCircuit, Send, Sparkles, Trash2 } from 'lucide-react-native';
+import {
+  BrainCircuit,
+  Check,
+  Layers,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+} from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import { FormattedText, stripMarkdown } from '@/components/FormattedText';
 import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { Badge } from '@/components/ui/Badge';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import type { CopilotMessage } from '@/lib/types';
+import { generateUuidV4 } from '@/lib/uuid';
 import { aiApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -35,9 +45,12 @@ export default function CopilotTab() {
   const messages = useStudyStore((s) => s.copilotMessages);
   const addCopilotMessage = useStudyStore((s) => s.addCopilotMessage);
   const clearCopilotMessages = useStudyStore((s) => s.clearCopilotMessages);
+  const addFlashcard = useStudyStore((s) => s.addFlashcard);
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [savedMsgIds, setSavedMsgIds] = useState<string[]>([]);
+  const [lastFailedQuery, setLastFailedQuery] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -61,10 +74,11 @@ export default function CopilotTab() {
     if (!query || sending) return;
 
     haptics.tapLight();
+    setLastFailedQuery(null);
     if (!textToSend) setInput('');
 
     const userMsg: CopilotMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${generateUuidV4()}`,
       sender: 'user',
       text: query,
       timestamp: new Date().toISOString(),
@@ -96,7 +110,7 @@ export default function CopilotTab() {
       });
 
       addCopilotMessage({
-        id: `a-${Date.now()}`,
+        id: `a-${generateUuidV4()}`,
         sender: 'assistant',
         text:
           res.text ||
@@ -106,8 +120,9 @@ export default function CopilotTab() {
       });
       haptics.notifySuccess();
     } catch (err: any) {
+      setLastFailedQuery(query);
       addCopilotMessage({
-        id: `a-err-${Date.now()}`,
+        id: `a-err-${generateUuidV4()}`,
         sender: 'assistant',
         text:
           err?.message ||
@@ -124,12 +139,36 @@ export default function CopilotTab() {
     }
   };
 
+  const handleSaveAsFlashcard = (msg: CopilotMessage, idx: number) => {
+    if (savedMsgIds.includes(msg.id)) return;
+    const prevUserMsg = [...messages.slice(0, idx)]
+      .reverse()
+      .find((m) => m.sender === 'user');
+    const front =
+      prevUserMsg?.text ||
+      `[${activeExam.banca}] Revisão Tutor IA — ${activeExam.title}`;
+    const cleanBack = stripMarkdown(msg.text).slice(0, 650);
+
+    addFlashcard({
+      subjectName: activeExam.subjects[0]?.name || 'Tutor IA',
+      topicName: `Tutor IA • ${activeExam.banca}`,
+      front,
+      back: cleanBack,
+      nextReviewDate: new Date().toISOString().split('T')[0],
+      tags: [activeExam.banca, 'Tutor IA'],
+    });
+    haptics.notifySuccess();
+    setSavedMsgIds((prev) => [...prev, msg.id]);
+  };
+
   const handleQuickAction = (actionTab: string) => {
     haptics.tapLight();
     if (actionTab === 'questions' || actionTab === 'simulator') {
       router.push('/simulator');
-    } else if (actionTab === 'vademecum' || actionTab === 'edital') {
-      router.push('/(tabs)/study');
+    } else if (actionTab === 'vademecum') {
+      router.push({ pathname: '/(tabs)/study', params: { segment: 'leis' } });
+    } else if (actionTab === 'edital') {
+      router.push({ pathname: '/(tabs)/study', params: { segment: 'edital' } });
     } else if (actionTab === 'discursivas') {
       router.push('/discursive');
     } else if (actionTab === 'flashcards') {
@@ -153,6 +192,7 @@ export default function CopilotTab() {
                 hitSlop={8}
                 onPress={() => {
                   haptics.tapLight();
+                  setLastFailedQuery(null);
                   clearCopilotMessages();
                 }}
                 style={({ pressed }) => [
@@ -232,8 +272,12 @@ export default function CopilotTab() {
                 </View>
               </View>
             ) : (
-              messages.map((msg) => {
+              messages.map((msg, idx) => {
                 const isUser = msg.sender === 'user';
+                const isErrorMsg = msg.id.startsWith('a-err-');
+                const isSavedCard = savedMsgIds.includes(msg.id);
+                const isLastMessage = idx === messages.length - 1;
+
                 return (
                   <View
                     key={msg.id}
@@ -248,38 +292,98 @@ export default function CopilotTab() {
                             styles.botBubble,
                             {
                               backgroundColor: colors.bgCard,
-                              borderColor: colors.borderSubtle,
+                              borderColor: isErrorMsg
+                                ? 'rgba(225, 29, 72, 0.35)'
+                                : colors.borderSubtle,
                             },
                           ],
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.bubbleText,
-                        { color: isUser ? '#FFFFFF' : colors.textPrimary },
-                      ]}
-                    >
-                      {msg.text}
-                    </Text>
-                    {msg.quickAction ? (
-                      <Pressable
-                        onPress={() =>
-                          handleQuickAction(msg.quickAction!.actionTab)
-                        }
-                        style={[
-                          styles.actionPill,
-                          { backgroundColor: colors.accentPrimarySoft },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.actionText,
-                            { color: colors.accentPrimary },
-                          ]}
-                        >
-                          {msg.quickAction.label} →
-                        </Text>
-                      </Pressable>
+                    {isUser ? (
+                      <Text style={[styles.bubbleText, { color: '#FFFFFF' }]}>
+                        {msg.text}
+                      </Text>
+                    ) : (
+                      <FormattedText
+                        content={msg.text}
+                        color={isErrorMsg ? colors.accentRed : colors.textPrimary}
+                      />
+                    )}
+
+                    {!isUser ? (
+                      <View style={styles.botFooterActions}>
+                        {msg.quickAction ? (
+                          <Pressable
+                            onPress={() =>
+                              handleQuickAction(msg.quickAction!.actionTab)
+                            }
+                            style={[
+                              styles.actionPill,
+                              { backgroundColor: colors.accentPrimarySoft },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.actionText,
+                                { color: colors.accentPrimary },
+                              ]}
+                            >
+                              {msg.quickAction.label} →
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
+                        {!isErrorMsg ? (
+                          <Pressable
+                            disabled={isSavedCard}
+                            onPress={() => handleSaveAsFlashcard(msg, idx)}
+                            style={[
+                              styles.actionPill,
+                              {
+                                backgroundColor: isSavedCard
+                                  ? colors.accentGreenSoft
+                                  : colors.bgElevated,
+                              },
+                            ]}
+                          >
+                            {isSavedCard ? (
+                              <Check size={12} color={colors.accentGreen} />
+                            ) : (
+                              <Layers size={12} color={colors.accentGreen} />
+                            )}
+                            <Text
+                              style={[
+                                styles.actionText,
+                                { color: colors.accentGreen },
+                              ]}
+                            >
+                              {isSavedCard
+                                ? 'No Deck SM-2'
+                                : 'Virar Flashcard'}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
+                        {isErrorMsg && isLastMessage && lastFailedQuery ? (
+                          <Pressable
+                            onPress={() => sendMessage(lastFailedQuery)}
+                            style={[
+                              styles.actionPill,
+                              { backgroundColor: colors.accentPrimarySoft },
+                            ]}
+                          >
+                            <RotateCcw size={12} color={colors.accentPrimary} />
+                            <Text
+                              style={[
+                                styles.actionText,
+                                { color: colors.accentPrimary },
+                              ]}
+                            >
+                              Tentar novamente
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
                     ) : null}
                   </View>
                 );
@@ -302,7 +406,7 @@ export default function CopilotTab() {
                 <Text
                   style={[styles.typingText, { color: colors.textSecondary }]}
                 >
-                  Consultando base jurídica...
+                  Consultando base jurídica e motor IA...
                 </Text>
               </View>
             ) : null}
@@ -342,7 +446,12 @@ export default function CopilotTab() {
                 styles.sendBtn,
                 { backgroundColor: colors.accentPrimary },
                 (!input.trim() || sending) && styles.sendDisabled,
-                pressed && !sending && Boolean(input.trim()) && { opacity: 0.85, transform: [{ scale: 0.96 }] },
+                pressed &&
+                  !sending &&
+                  Boolean(input.trim()) && {
+                    opacity: 0.85,
+                    transform: [{ scale: 0.96 }],
+                  },
               ]}
             >
               <Send size={18} color="#FFFFFF" />
@@ -415,7 +524,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
   },
   bubble: {
-    maxWidth: '86%',
+    maxWidth: '88%',
     padding: 13,
     borderRadius: radius.lg,
     gap: 8,
@@ -434,7 +543,16 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
     lineHeight: 22,
   },
+  botFooterActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
   actionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
     paddingVertical: 6,

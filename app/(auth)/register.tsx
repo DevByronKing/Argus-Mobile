@@ -17,36 +17,71 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { API_BASE_URL } from '@/services/api';
+import { API_BASE_URL, LEGAL_URLS } from '@/services/api';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
-function computeAgeFromBrOrIso(input: string): number | null {
+function formatBirthDateInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function parseCalendarDate(
+  input: string
+): { year: number; month: number; day: number } | null {
   const trimmed = input.trim();
-  let iso = trimmed;
+  let year: number;
+  let month: number;
+  let day: number;
+
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
-    const [d, m, y] = trimmed.split('/');
-    iso = `${y}-${m}-${d}`;
+    const [d, m, y] = trimmed.split('/').map(Number);
+    day = d;
+    month = m;
+    year = y;
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    day = d;
+    month = m;
+    year = y;
+  } else {
+    return null;
   }
-  const date = new Date(iso);
-  if (isNaN(date.getTime())) return null;
+
+  if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function computeAgeFromBrOrIso(input: string): number | null {
+  const parsed = parseCalendarDate(input);
+  if (!parsed) return null;
   const today = new Date();
-  let age = today.getFullYear() - date.getFullYear();
-  const mDiff = today.getMonth() - date.getMonth();
-  if (mDiff < 0 || (mDiff === 0 && today.getDate() < date.getDate())) {
+  let age = today.getFullYear() - parsed.year;
+  const mDiff = today.getMonth() + 1 - parsed.month;
+  if (mDiff < 0 || (mDiff === 0 && today.getDate() < parsed.day)) {
     age--;
   }
+  if (age < 0 || age > 125) return null;
   return age;
 }
 
 function normalizeBirthIso(input: string): string {
-  const trimmed = input.trim();
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
-    const [d, m, y] = trimmed.split('/');
-    return `${y}-${m}-${d}`;
-  }
-  return trimmed;
+  const parsed = parseCalendarDate(input);
+  if (!parsed) return input.trim();
+  return `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(parsed.day).padStart(2, '0')}`;
 }
 
 export default function RegisterScreen() {
@@ -70,6 +105,7 @@ export default function RegisterScreen() {
   const isMinor16To17 = age !== null && age >= 16 && age < 18;
 
   const handleRegister = async () => {
+    if (loading) return;
     setError(null);
     setNeedsWebCaptcha(false);
 
@@ -78,8 +114,13 @@ export default function RegisterScreen() {
       haptics.notifyWarning();
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Informe um endereço de e-mail válido.');
+      haptics.notifyWarning();
+      return;
+    }
     if (age === null) {
-      setError('Informe sua data de nascimento no formato DD/MM/AAAA.');
+      setError('Informe uma data de nascimento válida no formato DD/MM/AAAA.');
       haptics.notifyWarning();
       return;
     }
@@ -145,11 +186,12 @@ export default function RegisterScreen() {
         />
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
             <Card elevated style={styles.card}>
               {error ? (
@@ -181,32 +223,55 @@ export default function RegisterScreen() {
               <InputField
                 label="Nome completo"
                 placeholder="Luiz Henrique Barbosa"
+                autoComplete="name"
+                textContentType="name"
                 value={fullName}
-                onChangeText={setFullName}
+                onChangeText={(txt) => {
+                  setFullName(txt);
+                  if (error) setError(null);
+                }}
               />
 
               <InputField
                 label="E-mail"
                 placeholder="luiz@email.com"
                 autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
                 keyboardType="email-address"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(txt) => {
+                  setEmail(txt);
+                  if (error) setError(null);
+                }}
               />
 
               <InputField
                 label="Senha (mínimo 6 caracteres)"
                 placeholder="Crie uma senha forte"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="new-password"
+                textContentType="newPassword"
                 secureTextEntry
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(txt) => {
+                  setPassword(txt);
+                  if (error) setError(null);
+                }}
               />
 
               <InputField
                 label="Data de nascimento (ECA Digital / LGPD)"
                 placeholder="DD/MM/AAAA"
+                keyboardType="numeric"
+                maxLength={10}
                 value={birthDate}
-                onChangeText={setBirthDate}
+                onChangeText={(txt) => {
+                  setBirthDate(formatBirthDateInput(txt));
+                  if (error) setError(null);
+                }}
               />
 
               <InputField
@@ -276,6 +341,32 @@ export default function RegisterScreen() {
                 loading={loading}
                 icon={<UserPlus size={17} color="#FFFFFF" />}
               />
+
+              <Text style={[styles.legalNotice, { color: colors.textMuted }]}>
+                Ao criar sua conta, você concorda com os{' '}
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => {
+                    haptics.tapLight();
+                    WebBrowser.openBrowserAsync(LEGAL_URLS.terms);
+                  }}
+                  style={[styles.legalInlineLink, { color: colors.accentPrimary }]}
+                >
+                  Termos de Uso
+                </Text>{' '}
+                e a{' '}
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => {
+                    haptics.tapLight();
+                    WebBrowser.openBrowserAsync(LEGAL_URLS.privacy);
+                  }}
+                  style={[styles.legalInlineLink, { color: colors.accentPrimary }]}
+                >
+                  Política de Privacidade
+                </Text>{' '}
+                do Argus.
+              </Text>
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -324,5 +415,16 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: fonts.medium,
     fontSize: fontSize.xs,
+  },
+  legalNotice: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'center',
+  },
+  legalInlineLink: {
+    fontFamily: fonts.bold,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

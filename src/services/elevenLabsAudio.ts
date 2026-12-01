@@ -22,8 +22,24 @@ export interface NeuralAudioResult {
   ok: boolean;
   notDeployedYet?: boolean;
   requiresUpgrade?: boolean;
+  requiresAuth?: boolean;
   audioUri?: string;
   message: string;
+}
+
+function blobToDataUri(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string' && reader.result.length > 0) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Falha ao converter fluxo de áudio.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Falha ao ler fluxo de áudio.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 /**
@@ -36,7 +52,7 @@ export const elevenLabsAudio = {
     text: string;
   }): Promise<NeuralAudioResult> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 25000);
 
     try {
       const token = await secureStorage.getToken();
@@ -58,12 +74,20 @@ export const elevenLabsAudio = {
         }),
       });
 
-      if (res.status === 404 || res.status === 501) {
+      if (res.status === 404 || res.status === 501 || res.status === 503) {
         return {
           ok: false,
           notDeployedYet: true,
           message:
-            'O endpoint /api/tts (ElevenLabs) ainda precisa ser ativado no backend Argus Web com a chave ELEVENLABS_API_KEY.',
+            'Endpoint /api/tts (ElevenLabs) ainda não está ativo no servidor.',
+        };
+      }
+
+      if (res.status === 401) {
+        return {
+          ok: false,
+          requiresAuth: true,
+          message: 'Faça login na sua conta Argus para usar o Áudio Neural.',
         };
       }
 
@@ -85,8 +109,29 @@ export const elevenLabsAudio = {
         };
       }
 
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.startsWith('audio/')) {
+        const blob = await res.blob();
+        const dataUri = await blobToDataUri(blob);
+        return {
+          ok: true,
+          audioUri: dataUri,
+          message: 'Áudio neural gerado via ElevenLabs.',
+        };
+      }
+
       const data = await res.json().catch(() => ({}));
-      const uri = data?.audioUrl || data?.url || null;
+      const mimeType =
+        typeof data?.mimeType === 'string' ? data.mimeType : 'audio/mpeg';
+      const uri =
+        data?.audioUrl ||
+        data?.url ||
+        (typeof data?.audioBase64 === 'string' && data.audioBase64.length > 0
+          ? data.audioBase64.startsWith('data:')
+            ? data.audioBase64
+            : `data:${mimeType};base64,${data.audioBase64}`
+          : null);
+
       if (uri) {
         return {
           ok: true,

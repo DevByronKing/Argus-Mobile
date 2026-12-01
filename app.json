@@ -7,11 +7,6 @@
     "scheme": "argus-app",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#080C14"
-    },
     "ios": {
       "bundleIdentifier": "br.com.argus.app",
       "supportsTablet": true
@@ -34,7 +29,14 @@
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#080C14"
+        }
+      ],
       "expo-secure-store",
       "expo-web-browser",
       "expo-notifications",
@@ -44,7 +46,16 @@
         {
           "faceIDPermission": "Permitir que o Argus utilize Face ID ou biometria para proteger seu Passaporte Cognitivo."
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ],
+      "expo-asset"
     ]
   }
 }

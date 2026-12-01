@@ -1,11 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
   StyleSheet,
   Text,
   View,
-  useColorScheme,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -21,7 +20,7 @@ import Svg, {
 } from 'react-native-svg';
 import { ArgusLogo } from '@/components/ArgusLogo';
 import { useAuthStore } from '@/store/useAuthStore';
-import { fonts } from '@/theme/tokens';
+import { fonts, useAppTheme } from '@/theme/tokens';
 
 /**
  * SplashScreen idêntica à Argus/src/components/SplashScreen.tsx do Argus Web:
@@ -31,7 +30,9 @@ import { fonts } from '@/theme/tokens';
  */
 export default function SplashIndex() {
   const router = useRouter();
+  const { isDark } = useAppTheme();
   const isHydrated = useAuthStore((s) => s.isHydrated);
+  const hasRehydrated = useAuthStore((s) => s.hasRehydrated);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isDemoMode = useAuthStore((s) => s.isDemoMode);
   const onboardingCompleted = useAuthStore((s) => s.onboardingCompleted);
@@ -39,8 +40,8 @@ export default function SplashIndex() {
   const [progress, setProgress] = useState(8);
   const [minDelayDone, setMinDelayDone] = useState(false);
 
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [scaleAnim] = useState(() => new Animated.Value(0.92));
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
@@ -60,7 +61,7 @@ export default function SplashIndex() {
       }),
     ]).start();
 
-    const durationMs = 1350;
+    const durationMs = 1150;
     const start = Date.now();
     const interval = setInterval(() => {
       const elapsed = Date.now() - start;
@@ -76,7 +77,7 @@ export default function SplashIndex() {
   }, [fadeAnim, scaleAnim]);
 
   useEffect(() => {
-    if (!isHydrated || !minDelayDone) return;
+    if (!isHydrated || !hasRehydrated || !minDelayDone) return;
 
     if (!isAuthenticated && !isDemoMode) {
       router.replace('/(auth)/login');
@@ -89,10 +90,15 @@ export default function SplashIndex() {
     }
 
     router.replace('/(tabs)');
-  }, [isHydrated, minDelayDone, isAuthenticated, isDemoMode, onboardingCompleted, router]);
-
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  }, [
+    isHydrated,
+    hasRehydrated,
+    minDelayDone,
+    isAuthenticated,
+    isDemoMode,
+    onboardingCompleted,
+    router,
+  ]);
 
   const ringRadius = 72;
   const circumference = 2 * Math.PI * ringRadius;

@@ -11,7 +11,9 @@ import type {
   SubscriptionPlan,
 } from '@/lib/types';
 import { authApi } from '@/services/api';
+import { notificationsService } from '@/services/notifications';
 import { secureStorage } from '@/services/secureStorage';
+import { useStudyStore } from '@/store/useStudyStore';
 
 export interface OnboardingDraft {
   step: number;
@@ -28,6 +30,7 @@ export interface OnboardingDraft {
 
 interface AuthState {
   isHydrated: boolean;
+  hasRehydrated: boolean;
   isRefreshingSession: boolean;
   isAuthenticated: boolean;
   isDemoMode: boolean;
@@ -55,10 +58,22 @@ interface AuthState {
   handleOAuthToken: (token: string) => Promise<void>;
   enterDemoMode: () => void;
   logout: () => Promise<void>;
+  deleteAccount: (reason?: string) => Promise<{
+    deletedImmediately: boolean;
+    requestedViaSupport: boolean;
+    message: string;
+  }>;
   completeOnboarding: (profile: StudentProfile) => void;
   updateProfile: (partial: Partial<StudentProfile>) => void;
   saveOnboardingDraft: (draft: OnboardingDraft | null) => void;
 }
+
+const DEMO_USER: AuthUser = {
+  id: 'demo-student',
+  email: 'visitante@argus.app.br',
+  name: 'Concurseiro Visitante',
+  role: 'student',
+};
 
 const PAID_TIERS: SubscriptionPlan[] = ['lancamento', 'pro', 'elite', 'black'];
 
@@ -96,6 +111,7 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       isHydrated: false,
+      hasRehydrated: false,
       isRefreshingSession: false,
       isAuthenticated: false,
       isDemoMode: false,
@@ -111,10 +127,11 @@ export const useAuthStore = create<AuthState>()(
         try {
           const token = await secureStorage.getToken();
           if (!token) {
+            const demo = get().isDemoMode;
             set({
               isHydrated: true,
               isAuthenticated: false,
-              user: null,
+              user: demo ? DEMO_USER : null,
               subscriptionTier: 'aspirante',
               subscriptionStatus: 'inactive',
               hasActivePlan: false,
@@ -131,9 +148,10 @@ export const useAuthStore = create<AuthState>()(
       refreshSession: async () => {
         const token = await secureStorage.getToken();
         if (!token) {
+          const demo = get().isDemoMode;
           set({
             isAuthenticated: false,
-            user: null,
+            user: demo ? DEMO_USER : null,
             subscriptionTier: 'aspirante',
             subscriptionStatus: 'inactive',
             hasActivePlan: false,
@@ -196,9 +214,26 @@ export const useAuthStore = create<AuthState>()(
               subscriptionTier: 'aspirante',
               subscriptionStatus: 'inactive',
               hasActivePlan: false,
+              isRefreshingSession: false,
             });
+            return;
           }
-          set({ isRefreshingSession: false });
+
+          // Modo offline-first: se existe token seguro no aparelho e a rede falhou,
+          // preserva a sessão local sem expulsar o usuário para a tela de login.
+          const currentProfile = get().studentProfile;
+          const currentUser = get().user;
+          set({
+            isAuthenticated: true,
+            isDemoMode: false,
+            user: currentUser || {
+              id: 'offline-session',
+              email: currentProfile.email || '',
+              name: currentProfile.name || 'Aluno Argus',
+              role: 'student',
+            },
+            isRefreshingSession: false,
+          });
         }
       },
 
@@ -269,12 +304,7 @@ export const useAuthStore = create<AuthState>()(
         set({
           isAuthenticated: false,
           isDemoMode: true,
-          user: {
-            id: 'demo-student',
-            email: 'visitante@argus.app.br',
-            name: 'Concurseiro Visitante',
-            role: 'student',
-          },
+          user: DEMO_USER,
           subscriptionTier: 'aspirante',
           subscriptionStatus: 'inactive',
           hasActivePlan: false,
@@ -291,6 +321,47 @@ export const useAuthStore = create<AuthState>()(
           subscriptionStatus: 'inactive',
           hasActivePlan: false,
         });
+      },
+
+      deleteAccount: async (reason?: string) => {
+        const state = get();
+        let result = {
+          deletedImmediately: true,
+          requestedViaSupport: false,
+          message:
+            'Todos os seus dados locais do modo visitante foram apagados deste aparelho.',
+        };
+
+        if (state.isAuthenticated) {
+          result = await authApi.deleteAccount({
+            email: state.user?.email || state.studentProfile.email,
+            name: state.user?.name || state.studentProfile.name,
+            reason,
+          });
+        } else {
+          await secureStorage.deleteToken();
+        }
+
+        await notificationsService.cancelReminders().catch(() => {});
+        await useStudyStore.getState().resetAllLocalData();
+
+        set({
+          isAuthenticated: false,
+          isDemoMode: false,
+          user: null,
+          subscriptionTier: 'aspirante',
+          subscriptionStatus: 'inactive',
+          hasActivePlan: false,
+          onboardingCompleted: false,
+          studentProfile: DEFAULT_STUDENT_PROFILE,
+          onboardingDraft: null,
+        });
+
+        await AsyncStorage.removeItem('argus-mobile-auth-profile').catch(
+          () => {}
+        );
+
+        return result;
       },
 
       completeOnboarding: (profile) => {
@@ -328,6 +399,16 @@ export const useAuthStore = create<AuthState>()(
         onboardingDraft: state.onboardingDraft,
         isDemoMode: state.isDemoMode,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          useAuthStore.setState({
+            hasRehydrated: true,
+            ...(state.isDemoMode && !state.user ? { user: DEMO_USER } : {}),
+          });
+        } else {
+          useAuthStore.setState({ hasRehydrated: true });
+        }
+      },
     }
   )
 );

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -25,6 +25,74 @@ interface FlashcardDeckCardProps {
   onSwipeRate: (rating: SwipeRating) => void;
 }
 
+function createSwipePanResponder(params: {
+  panX: Animated.Value;
+  isFlipped: boolean;
+  onToggleFlip: () => void;
+  onSwipeRate: (rating: SwipeRating) => void;
+}) {
+  const { panX, isFlipped, onToggleFlip, onSwipeRate } = params;
+  let thresholdCrossed: SwipeRating | null = null;
+
+  return PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, gesture) =>
+      Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+    onPanResponderMove: (_, gesture) => {
+      if (!isFlipped) return;
+      panX.setValue(gesture.dx);
+
+      const rating = resolveSwipeRating(gesture.dx, true, SWIPE_THRESHOLD);
+      if (rating && thresholdCrossed !== rating) {
+        thresholdCrossed = rating;
+        haptics.tapLight();
+      } else if (!rating) {
+        thresholdCrossed = null;
+      }
+    },
+    onPanResponderRelease: (_, gesture) => {
+      const isTap = Math.abs(gesture.dx) < 8 && Math.abs(gesture.dy) < 8;
+      if (isTap) {
+        Animated.spring(panX, {
+          toValue: 0,
+          useNativeDriver: true,
+        }).start();
+        haptics.tapLight();
+        onToggleFlip();
+        return;
+      }
+
+      const swipeRating = resolveSwipeRating(
+        gesture.dx,
+        isFlipped,
+        SWIPE_THRESHOLD
+      );
+
+      if (swipeRating) {
+        const targetX = swipeRating === 'good' ? 420 : -420;
+        Animated.timing(panX, {
+          toValue: targetX,
+          duration: 190,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }).start(() => {
+          panX.setValue(0);
+          thresholdCrossed = null;
+          onSwipeRate(swipeRating);
+        });
+      } else {
+        thresholdCrossed = null;
+        Animated.spring(panX, {
+          toValue: 0,
+          friction: 6,
+          tension: 70,
+          useNativeDriver: true,
+        }).start();
+      }
+    },
+  });
+}
+
 export function FlashcardDeckCard({
   card,
   isFlipped,
@@ -32,17 +100,8 @@ export function FlashcardDeckCard({
   onSwipeRate,
 }: FlashcardDeckCardProps) {
   const { colors, isDark } = useAppTheme();
-  const flipAnim = useRef(new Animated.Value(isFlipped ? 180 : 0)).current;
-  const panX = useRef(new Animated.Value(0)).current;
-  const thresholdCrossedRef = useRef<SwipeRating | null>(null);
-
-  const isFlippedRef = useRef(isFlipped);
-  const onToggleFlipRef = useRef(onToggleFlip);
-  const onSwipeRateRef = useRef(onSwipeRate);
-
-  isFlippedRef.current = isFlipped;
-  onToggleFlipRef.current = onToggleFlip;
-  onSwipeRateRef.current = onSwipeRate;
+  const [flipAnim] = useState(() => new Animated.Value(isFlipped ? 180 : 0));
+  const [panX] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.timing(flipAnim, {
@@ -55,69 +114,17 @@ export function FlashcardDeckCard({
 
   useEffect(() => {
     panX.setValue(0);
-    thresholdCrossedRef.current = null;
   }, [card.id, panX]);
 
   const panResponder = useMemo(
     () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-        onPanResponderMove: (_, gesture) => {
-          if (!isFlippedRef.current) return;
-          panX.setValue(gesture.dx);
-
-          const rating = resolveSwipeRating(gesture.dx, true, SWIPE_THRESHOLD);
-          if (rating && thresholdCrossedRef.current !== rating) {
-            thresholdCrossedRef.current = rating;
-            haptics.tapLight();
-          } else if (!rating) {
-            thresholdCrossedRef.current = null;
-          }
-        },
-        onPanResponderRelease: (_, gesture) => {
-          const isTap = Math.abs(gesture.dx) < 8 && Math.abs(gesture.dy) < 8;
-          if (isTap) {
-            Animated.spring(panX, {
-              toValue: 0,
-              useNativeDriver: true,
-            }).start();
-            haptics.tapLight();
-            onToggleFlipRef.current();
-            return;
-          }
-
-          const swipeRating = resolveSwipeRating(
-            gesture.dx,
-            isFlippedRef.current,
-            SWIPE_THRESHOLD
-          );
-
-          if (swipeRating) {
-            const targetX = swipeRating === 'good' ? 420 : -420;
-            Animated.timing(panX, {
-              toValue: targetX,
-              duration: 190,
-              easing: Easing.out(Easing.quad),
-              useNativeDriver: true,
-            }).start(() => {
-              panX.setValue(0);
-              thresholdCrossedRef.current = null;
-              onSwipeRateRef.current(swipeRating);
-            });
-          } else {
-            thresholdCrossedRef.current = null;
-            Animated.spring(panX, {
-              toValue: 0,
-              friction: 6,
-              tension: 70,
-              useNativeDriver: true,
-            }).start();
-          }
-        },
+      createSwipePanResponder({
+        panX,
+        isFlipped,
+        onToggleFlip,
+        onSwipeRate,
       }),
-    [panX]
+    [panX, isFlipped, onToggleFlip, onSwipeRate]
   );
 
   const frontRotateY = flipAnim.interpolate({
