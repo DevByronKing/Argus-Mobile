@@ -1,69 +1,85 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Check,
   Crown,
   ExternalLink,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
+  UserCheck,
+  X,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import { ArgusLogo } from '@/components/ArgusLogo';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { getPainPointMeta } from '@/lib/onboardingCatalog';
 import type { SubscriptionPlan } from '@/lib/types';
 import { checkoutApi } from '@/services/api';
+import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
-import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
+import { ARGUS_BRAND } from '@/theme/brand';
+import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 const PLANS: {
   id: SubscriptionPlan;
   name: string;
   price: string;
+  priceNote: string;
   badge: string;
+  recommended?: boolean;
   tone: 'amber' | 'blue' | 'brand' | 'green';
   features: string[];
 }[] = [
   {
     id: 'lancamento',
     name: 'Passe Até a Prova',
-    price: 'R$ 97 único',
-    badge: 'OFERTA LOTE 1',
+    price: 'R$ 97',
+    priceNote: 'pagamento único • Pix sem recorrência',
+    badge: 'RECOMENDADO • LOTE 1',
+    recommended: true,
     tone: 'amber',
     features: [
-      'Acesso completo para o seu concurso alvo',
+      'Acesso completo para o seu concurso alvo sem mensalidade',
       'Diagnóstico Cognitivo IA + Simulador ilimitado',
-      'Memorização SM-2 e Meus Erros offline',
+      'Memorização SM-2 e Caderno de Erros offline',
     ],
   },
   {
     id: 'pro',
     name: 'Concurseiro PRO',
     price: 'R$ 99/mês',
+    priceNote: 'cancele quando quiser',
     badge: 'COPILOTO COGNITIVO',
     tone: 'blue',
     features: [
-      'Até 3 editais simultâneos',
-      '100 requisições IA/dia + 3 discursivas/mês',
+      'Até 3 editais simultâneos + Áudio Neural ElevenLabs',
+      '100 requisições IA/dia + 3 correções discursivas/mês',
     ],
   },
   {
     id: 'elite',
     name: 'Carreiras Elite',
     price: 'R$ 189/mês',
+    priceNote: 'preparação completa de alto nível',
     badge: 'VIP ELITE',
     tone: 'brand',
     features: [
-      'Editais ilimitados e Tutor IA Gemini sem limites',
-      'Correção discursiva com banca examinadora IA',
+      'Editais ilimitados e Tutor IA sem limites',
+      'Correção discursiva com banca examinadora IA + Áudio Neural',
     ],
   },
   {
     id: 'black',
     name: 'Black Vitalício',
-    price: 'R$ 1.497 vitalício',
+    price: 'R$ 1.497',
+    priceNote: 'acesso vitalício até a nomeação',
     badge: 'ATÉ A POSSE',
     tone: 'green',
     features: [
@@ -73,38 +89,138 @@ const PLANS: {
   },
 ];
 
+const FACTUAL_PROOF_METRICS = [
+  { value: '80/20', label: 'Edital focado' },
+  { value: 'SM-2', label: 'Revisão científica' },
+  { value: 'IA 24h', label: 'Tutor & Discursiva' },
+] as const;
+
 export default function UpgradeScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ source?: string }>();
   const { colors } = useAppTheme();
+
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isRefreshingSession = useAuthStore((s) => s.isRefreshingSession);
   const refreshSession = useAuthStore((s) => s.refreshSession);
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
+  const profile = useAuthStore((s) => s.studentProfile);
+
+  const isFromOnboarding = params.source === 'onboarding';
+  const targetBanca = profile.targetBanca || 'FGV';
+  const targetExam = profile.targetExamTitle || 'seu concurso alvo';
+  const dailyHours = profile.dailyHoursGoal || 4;
+
+  const painMeta = useMemo(
+    () => getPainPointMeta(profile.mainPainPoint),
+    [profile.mainPainPoint]
+  );
 
   const openCheckout = async (planId: SubscriptionPlan) => {
+    haptics.tapMedium();
     const url = checkoutApi.getExternalCheckoutUrl(planId);
     await WebBrowser.openBrowserAsync(url);
+  };
+
+  const handleContinueLimited = () => {
+    haptics.tapLight();
+    router.replace('/(tabs)');
   };
 
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
-        <ScreenHeader
-          title="Planos & Preços"
-          subtitle="Checkout oficial seguro no portal web"
-          showBack
-        />
-        <ScrollView contentContainerStyle={styles.scroll}>
+        {isFromOnboarding ? (
+          <View style={styles.onboardingTopBar}>
+            <ArgusLogo size={32} variant="horizontal" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Continuar em degustação gratuita"
+              hitSlop={10}
+              onPress={handleContinueLimited}
+              style={[
+                styles.closePill,
+                {
+                  backgroundColor: colors.bgSurface,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+            >
+              <Text style={[styles.closeText, { color: colors.textMuted }]}>
+                Agora não
+              </Text>
+              <X size={14} color={colors.textMuted} />
+            </Pressable>
+          </View>
+        ) : (
+          <ScreenHeader
+            title="Planos & Preços"
+            subtitle="Checkout oficial seguro no portal web"
+            showBack
+          />
+        )}
+
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* HERO PERSONALIZADO PELA DOR DECLARADA NO ONBOARDING */}
+          <View style={styles.obsidianHero}>
+            <View style={styles.heroTopRow}>
+              <Badge
+                label={`PLANO CALIBRADO • ${targetBanca}`}
+                tone="onDark"
+                hasDot
+              />
+              {hasActivePlan ? (
+                <Badge
+                  label={`${subscriptionTier.toUpperCase()} ATIVO`}
+                  tone="green"
+                  hasDot
+                />
+              ) : null}
+            </View>
+
+            <Text style={styles.heroTitle}>
+              {painMeta.paywallHeadline(targetBanca)}
+            </Text>
+            <Text style={styles.heroSub}>
+              {painMeta.paywallSub(targetExam, dailyHours)}
+            </Text>
+
+            <View style={styles.antidotePill}>
+              <Sparkles size={14} color={ARGUS_BRAND.colors.cyan} />
+              <Text style={styles.antidotePillText}>
+                Antídoto ativo: {painMeta.antidoteLabel}
+              </Text>
+            </View>
+
+            {/* PROVA FACTUAL DO ECOSSISTEMA (HONESTA E VERIFICÁVEL) */}
+            <View style={styles.proofGrid}>
+              {FACTUAL_PROOF_METRICS.map((metric) => (
+                <View key={metric.value} style={styles.proofCell}>
+                  <Text style={styles.proofValue}>{metric.value}</Text>
+                  <Text style={styles.proofLabel}>{metric.label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* TRANSPARÊNCIA BRASIL: PIX SEM CARTÃO SURPRESA + VALIDAÇÃO */}
           <Card active style={styles.infoCard}>
             <View style={styles.rowGap}>
-              <ShieldCheck size={20} color={colors.accentGreen} />
+              <ShieldCheck size={19} color={colors.accentGreen} />
               <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>
                 {hasActivePlan
                   ? `Plano atual: ${subscriptionTier.toUpperCase()}`
-                  : 'Pagamento seguro via Pix ou Cartão no portal oficial'}
+                  : 'Pix único sem assinatura surpresa no cartão'}
               </Text>
             </View>
             <Text style={[styles.infoSub, { color: colors.textSecondary }]}>
-              {'Após concluir o pagamento no navegador, toque em "Já paguei • Validar Plano" para sincronizar seu acesso.'}
+              {hasActivePlan
+                ? 'Seu plano já está sincronizado com esta conta Argus.'
+                : 'Pagamento seguro no portal oficial. Após concluir, toque abaixo para liberar o acesso imediatamente.'}
             </Text>
             <Button
               title="Já paguei • Validar Plano Agora"
@@ -116,39 +232,103 @@ export default function UpgradeScreen() {
             />
           </Card>
 
+          {/* CARTÕES DE PLANOS */}
           {PLANS.map((plan) => (
-            <Card key={plan.id} elevated style={styles.planCard}>
+            <Card
+              key={plan.id}
+              elevated
+              active={Boolean(plan.recommended)}
+              style={styles.planCard}
+            >
               <View style={styles.planHead}>
                 <View style={styles.rowGap}>
-                  <Crown size={18} color={colors.accentAmber} />
+                  <Crown
+                    size={18}
+                    color={
+                      plan.recommended
+                        ? colors.accentAmber
+                        : colors.accentPrimary
+                    }
+                  />
                   <Text
                     style={[styles.planName, { color: colors.textPrimary }]}
                   >
                     {plan.name}
                   </Text>
                 </View>
-                <Badge label={plan.badge} tone={plan.tone} />
+                <Badge
+                  label={plan.badge}
+                  tone={plan.tone}
+                  hasDot={plan.recommended}
+                />
               </View>
-              <Text style={[styles.planPrice, { color: colors.accentGreen }]}>
-                {plan.price}
-              </Text>
+
+              <View style={styles.priceRow}>
+                <Text style={[styles.planPrice, { color: colors.accentGreen }]}>
+                  {plan.price}
+                </Text>
+                <Text style={[styles.priceNote, { color: colors.textMuted }]}>
+                  {plan.priceNote}
+                </Text>
+              </View>
+
               <View style={styles.featList}>
                 {plan.features.map((f) => (
-                  <Text
-                    key={f}
-                    style={[styles.featText, { color: colors.textSecondary }]}
-                  >
-                    ✓ {f}
-                  </Text>
+                  <View key={f} style={styles.featRow}>
+                    <Check size={14} color={colors.accentGreen} />
+                    <Text
+                      style={[styles.featText, { color: colors.textSecondary }]}
+                    >
+                      {f}
+                    </Text>
+                  </View>
                 ))}
               </View>
+
               <Button
-                title={`Assinar ${plan.name}`}
+                title={`Desbloquear ${plan.name}`}
+                variant={plan.recommended ? 'primary' : 'secondary'}
                 onPress={() => openCheckout(plan.id)}
-                icon={<ExternalLink size={16} color="#FFFFFF" />}
+                icon={
+                  <ExternalLink
+                    size={16}
+                    color={plan.recommended ? '#FFFFFF' : colors.textPrimary}
+                  />
+                }
               />
             </Card>
           ))}
+
+          {/* DEGUSTAÇÃO GRATUITA SEM CARTÃO + CONTA OPCIONAL */}
+          {isFromOnboarding ? (
+            <View style={styles.skipSection}>
+              <Button
+                title="Continuar em degustação gratuita (acesso limitado)"
+                variant="ghost"
+                onPress={handleContinueLimited}
+              />
+              {!isAuthenticated ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptics.tapLight();
+                    router.push('/(auth)/login');
+                  }}
+                  style={styles.saveAccountRow}
+                >
+                  <UserCheck size={14} color={colors.accentPrimary} />
+                  <Text
+                    style={[
+                      styles.saveAccountText,
+                      { color: colors.accentPrimary },
+                    ]}
+                  >
+                    Entrar ou criar conta para salvar meu progresso
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
         </ScrollView>
       </SafeAreaView>
     </AmbientCanvas>
@@ -157,7 +337,109 @@ export default function UpgradeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: 16, gap: 14, paddingBottom: 36 },
+  onboardingTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  closePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  closeText: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  scroll: { padding: 16, gap: 14, paddingBottom: 40 },
+  obsidianHero: {
+    backgroundColor: ARGUS_BRAND.colors.obsidian,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.25)',
+    padding: 18,
+    gap: 11,
+    shadowColor: '#000000',
+    shadowOpacity: 0.32,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 7,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  heroTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.xl,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
+    lineHeight: 27,
+  },
+  heroSub: {
+    fontFamily: fonts.regular,
+    fontSize: fontSize.sm,
+    color: '#CBD5E1',
+    lineHeight: 20,
+  },
+  antidotePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.30)',
+  },
+  antidotePillText: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+    color: '#E0F2FE',
+  },
+  proofGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  proofCell: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 2,
+  },
+  proofValue: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.md,
+    fontWeight: '800',
+    color: ARGUS_BRAND.colors.cyan,
+  },
+  proofLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    color: '#94A3B8',
+    textAlign: 'center',
+  },
   infoCard: { gap: 10 },
   rowGap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoTitle: {
@@ -176,6 +458,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   planName: {
@@ -183,15 +466,47 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     fontWeight: '800',
   },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   planPrice: {
     fontFamily: fonts.extrabold,
-    fontSize: fontSize.xl,
+    fontSize: fontSize.xxl,
     fontWeight: '800',
   },
-  featList: { gap: 4 },
+  priceNote: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
+  },
+  featList: { gap: 6 },
+  featRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
   featText: {
+    flex: 1,
     fontFamily: fonts.medium,
     fontSize: fontSize.sm,
-    lineHeight: 20,
+    lineHeight: 19,
+  },
+  skipSection: {
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  saveAccountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+  },
+  saveAccountText: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
   },
 });

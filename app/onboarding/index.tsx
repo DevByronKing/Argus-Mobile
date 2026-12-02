@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,13 +12,18 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Brain,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Crosshair,
   Moon,
+  ShieldCheck,
   Sparkles,
   Sun,
+  TrendingUp,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import {
@@ -34,14 +41,21 @@ import {
   CAREER_OPTIONS,
   FOCUS_AREA_OPTIONS,
   HOURS_OPTIONS,
+  PAIN_POINT_OPTIONS,
   POPULAR_TARGETS,
+  getPainPointMeta,
   matchPopularTarget,
   sanitizeWarName,
 } from '@/lib/onboardingCatalog';
-import type { GuardianAnimalId, StudentProfile } from '@/lib/types';
+import type {
+  GuardianAnimalId,
+  StudentProfile,
+  StudyPainPointId,
+} from '@/lib/types';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
+import { ARGUS_BRAND } from '@/theme/brand';
 import {
   fonts,
   fontSize,
@@ -51,16 +65,37 @@ import {
 
 const TOTAL_STEPS = 5;
 
+function renderPainIcon(id: StudyPainPointId, color: string) {
+  switch (id) {
+    case 'pegadinhas':
+      return <Crosshair size={18} color={color} />;
+    case 'esquecimento':
+      return <Brain size={18} color={color} />;
+    case 'tempo':
+      return <Clock size={18} color={color} />;
+    case 'estagnado':
+      return <TrendingUp size={18} color={color} />;
+  }
+}
+
 export default function OnboardingScreen() {
   const router = useRouter();
   const { colors, isDark, toggleTheme } = useAppTheme();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const existingProfile = useAuthStore((s) => s.studentProfile);
   const draft = useAuthStore((s) => s.onboardingDraft);
   const saveOnboardingDraft = useAuthStore((s) => s.saveOnboardingDraft);
   const completeOnboarding = useAuthStore((s) => s.completeOnboarding);
+  const enterDemoMode = useAuthStore((s) => s.enterDemoMode);
   const selectExamByTitleOrId = useStudyStore((s) => s.selectExamByTitleOrId);
 
-  const [step, setStep] = useState(draft?.step || 1);
+  const [step, setStep] = useState(
+    Math.min(TOTAL_STEPS, Math.max(1, draft?.step || 1))
+  );
+  const [mainPainPoint, setMainPainPoint] = useState<StudyPainPointId>(
+    draft?.mainPainPoint || existingProfile.mainPainPoint || 'pegadinhas'
+  );
   const [fullName, setFullName] = useState(
     draft?.fullName || existingProfile.name || ''
   );
@@ -103,6 +138,9 @@ export default function OnboardingScreen() {
     draft?.guardianAnimalId || existingProfile.guardianAnimalId || 'gaviao'
   );
   const [examSearch, setExamSearch] = useState('');
+  const [commitmentSigned, setCommitmentSigned] = useState<boolean>(
+    Boolean(draft?.commitmentSigned || existingProfile.commitmentSignedAt)
+  );
 
   useEffect(() => {
     saveOnboardingDraft({
@@ -116,6 +154,8 @@ export default function OnboardingScreen() {
       weakSubject: focusSubjects[0] || FOCUS_AREA_OPTIONS[0],
       focusSubjects,
       guardianAnimalId: guardianId,
+      mainPainPoint,
+      commitmentSigned,
     });
   }, [
     step,
@@ -127,6 +167,8 @@ export default function OnboardingScreen() {
     dailyHoursGoal,
     focusSubjects,
     guardianId,
+    mainPainPoint,
+    commitmentSigned,
     saveOnboardingDraft,
   ]);
 
@@ -139,6 +181,10 @@ export default function OnboardingScreen() {
   const selectedGuardian = useMemo(
     () => getGuardianById(guardianId),
     [guardianId]
+  );
+  const painMeta = useMemo(
+    () => getPainPointMeta(mainPainPoint),
+    [mainPainPoint]
   );
 
   const filteredTargets = useMemo(() => {
@@ -168,6 +214,7 @@ export default function OnboardingScreen() {
   };
 
   const dailyQuestionsQuota = Math.max(15, Math.round(dailyHoursGoal * 14));
+  const weeklyHours = dailyHoursGoal * 7;
 
   const goNext = () => {
     haptics.tapMedium();
@@ -184,12 +231,19 @@ export default function OnboardingScreen() {
   };
 
   const handleFinish = () => {
-    haptics.notifySuccess();
+    if (!commitmentSigned) {
+      setCommitmentSigned(true);
+      haptics.notifySuccess();
+    } else {
+      haptics.notifySuccess();
+    }
+
     const finalName = fullName.trim() || 'Concurseiro(a)';
     const finalWarName =
       sanitizeWarName(warName).trim() || finalName.split(' ')[0];
     const cleanFocus =
       focusSubjects.length > 0 ? focusSubjects : [FOCUS_AREA_OPTIONS[0]];
+    const nowIso = new Date().toISOString();
 
     const profile: StudentProfile = {
       ...existingProfile,
@@ -202,9 +256,15 @@ export default function OnboardingScreen() {
       focusSubjects: cleanFocus,
       dailyHoursGoal,
       guardianAnimalId: guardianId,
-      createdAt: existingProfile.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      mainPainPoint,
+      commitmentSignedAt: nowIso,
+      createdAt: existingProfile.createdAt || nowIso,
+      updatedAt: nowIso,
     };
+
+    if (!isAuthenticated) {
+      enterDemoMode();
+    }
 
     completeOnboarding(profile);
     selectExamByTitleOrId(
@@ -213,7 +273,12 @@ export default function OnboardingScreen() {
         'exam-sefaz-sp-2026',
       targetBanca
     );
-    router.replace('/(tabs)');
+
+    if (hasActivePlan) {
+      router.replace('/(tabs)');
+    } else {
+      router.replace('/upgrade?source=onboarding');
+    }
   };
 
   const careerLabel =
@@ -245,19 +310,44 @@ export default function OnboardingScreen() {
                 color={isCinematicStep ? '#FFFFFF' : colors.textPrimary}
               />
             </Pressable>
+          ) : !isAuthenticated ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Já tenho conta, ir para login"
+              hitSlop={8}
+              onPress={() => {
+                haptics.tapLight();
+                router.push('/(auth)/login');
+              }}
+              style={[
+                styles.loginPill,
+                {
+                  backgroundColor: colors.bgSurface,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.loginPillText, { color: colors.accentPrimary }]}
+              >
+                Já tenho conta
+              </Text>
+            </Pressable>
           ) : (
             <View style={styles.backPlaceholder} />
           )}
 
           <Badge
-            label={`Anamnese Cognitiva • ${step}/${TOTAL_STEPS}`}
+            label={`Anamnese • ${step}/${TOTAL_STEPS}`}
             tone={isCinematicStep ? 'onDark' : 'brand'}
             hasDot
           />
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+            accessibilityLabel={
+              isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'
+            }
             hitSlop={8}
             onPress={() => {
               haptics.tapLight();
@@ -274,7 +364,10 @@ export default function OnboardingScreen() {
             ]}
           >
             {isDark || isCinematicStep ? (
-              <Sun size={16} color={isCinematicStep ? '#38BDF8' : '#FBBF24'} />
+              <Sun
+                size={16}
+                color={isCinematicStep ? ARGUS_BRAND.colors.cyan : '#FBBF24'}
+              />
             ) : (
               <Moon size={16} color="#2563EB" />
             )}
@@ -289,47 +382,123 @@ export default function OnboardingScreen() {
             isCinematicStep ? 'rgba(255, 255, 255, 0.14)' : undefined
           }
           height={6}
-          />
-        </View>
+        />
+      </View>
 
+      <KeyboardAvoidingView
+        style={styles.flex1}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
+          {/* PASSO 1: DOR PRINCIPAL (ALTA CONSCIÊNCIA & ZERO FRICÇÃO) */}
           {step === 1 && (
             <View style={styles.section}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Identidade do Estudante
+                O que mais trava sua nota hoje?
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Como o Argus e seu Guardião Cognitivo devem chamar você durante sua preparação.
+                Escolha seu maior obstáculo atual para o Argus calibrar seu ciclo e seu plano de blindagem.
               </Text>
 
-              <Card elevated style={styles.card}>
-                <InputField
-                  label="Nome completo"
-                  placeholder="Ex: Luiz Henrique Barbosa"
-                  value={fullName}
-                  onChangeText={setFullName}
-                />
-                <InputField
-                  label="Nome de guerra (apelido de combate)"
-                  placeholder="Ex: Gavião, Águia, Delegada Ana"
-                  value={warName}
-                  onChangeText={(t) => setWarName(sanitizeWarName(t))}
-                  helperText="Aparece no seu Passaporte Cognitivo e no painel diário."
-                />
-              </Card>
+              <View style={styles.listGap}>
+                {PAIN_POINT_OPTIONS.map((option) => {
+                  const selected = mainPainPoint === option.id;
+                  return (
+                    <Card
+                      key={option.id}
+                      active={selected}
+                      onPress={() => {
+                        haptics.tapLight();
+                        setMainPainPoint(option.id);
+                      }}
+                      style={styles.painCard}
+                    >
+                      <View style={styles.painRow}>
+                        <View
+                          style={[
+                            styles.painIconWrap,
+                            {
+                              backgroundColor: selected
+                                ? colors.accentPrimary
+                                : colors.accentPrimarySoft,
+                            },
+                          ]}
+                        >
+                          {renderPainIcon(
+                            option.id,
+                            selected ? '#FFFFFF' : colors.accentPrimary
+                          )}
+                        </View>
+                        <View style={styles.flex1}>
+                          <Text
+                            style={[
+                              styles.painTitle,
+                              { color: colors.textPrimary },
+                            ]}
+                          >
+                            {option.title}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.painSub,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            {option.subtitle}
+                          </Text>
+                        </View>
+                        {selected ? (
+                          <CheckCircle2
+                            size={19}
+                            color={colors.accentPrimary}
+                          />
+                        ) : null}
+                      </View>
+
+                      {selected ? (
+                        <View
+                          style={[
+                            styles.antidoteStrip,
+                            { backgroundColor: colors.accentPrimarySoft },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.antidoteStripLabel,
+                              { color: colors.accentPrimary },
+                            ]}
+                          >
+                            ◆ Antídoto Argus: {option.antidoteLabel}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.antidoteStripText,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            {option.antidoteDetail}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </Card>
+                  );
+                })}
+              </View>
             </View>
           )}
 
+          {/* PASSO 2: CARREIRA ALVO & IDENTIDADE */}
           {step === 2 && (
             <View style={styles.section}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Escolha da Carreira
+                Carreira & Identidade
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Selecione sua área principal para carregarmos editais e questões sob medida.
+                Selecione sua área alvo e como prefere ser chamado no seu Passaporte Cognitivo.
               </Text>
 
               <View style={styles.grid}>
@@ -372,16 +541,32 @@ export default function OnboardingScreen() {
                   );
                 })}
               </View>
+
+              <Card elevated style={styles.card}>
+                <InputField
+                  label="Nome de guerra ou primeiro nome (opcional)"
+                  placeholder="Ex: Ana, Lucas, Auditor Marcos"
+                  value={warName || fullName}
+                  onChangeText={(t) => {
+                    const clean = sanitizeWarName(t);
+                    setWarName(clean);
+                    setFullName(clean);
+                  }}
+                  helperText="Personaliza seu plano tático e o feedback do Tutor IA."
+                />
+              </Card>
             </View>
           )}
 
+          {/* PASSO 3: CONCURSO, BANCA & ROTINA REAL */}
           {step === 3 && (
             <View style={styles.section}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
                 Concurso & Rotina Real
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Exibindo concursos de {showAllCareers ? 'todas as áreas' : careerLabel}. Você também pode importar seu próprio edital depois.
+                Exibindo concursos de{' '}
+                {showAllCareers ? 'todas as áreas' : careerLabel}. Você também pode importar seu próprio edital depois.
               </Text>
 
               <InputField
@@ -592,6 +777,7 @@ export default function OnboardingScreen() {
             </View>
           )}
 
+          {/* PASSO 4: GUARDIÃO COGNITIVO (OBSIDIAN) */}
           {step === 4 && (
             <View style={styles.section}>
               <View style={styles.cinematicHead}>
@@ -609,24 +795,25 @@ export default function OnboardingScreen() {
             </View>
           )}
 
+          {/* PASSO 5: ENTREGA DO PLANO PERSONALIZADO + PACTO DE POSSE */}
           {step === 5 && (
             <View style={styles.section}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Passaporte Cognitivo
+                Seu Plano Tático Está Pronto
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Seu ecossistema foi calibrado para {targetExamTitle}.
+                Calibrado para {targetExamTitle} ({targetBanca}) com foco no seu principal gargalo.
               </Text>
 
               <View style={styles.passportObsidianCard}>
                 <View style={styles.passportBadgeHead}>
                   <Badge
-                    label="PASSAPORTE COGNITIVO ATIVO"
+                    label="PLANO 80/20 CALIBRADO"
                     tone="onDark"
                     hasDot
                   />
                   <Text style={styles.passportWarName} numberOfLines={1}>
-                    {warName.trim() || fullName.trim() || 'Guerreiro(a)'}
+                    {warName.trim() || fullName.trim() || 'Futuro(a) Aprovado(a)'}
                   </Text>
                 </View>
 
@@ -636,82 +823,177 @@ export default function OnboardingScreen() {
                   targetBanca={targetBanca}
                 />
 
+                {/* Bloco de Entrega Concreta do Plano */}
+                <View style={styles.planHighlightBox}>
+                  <Text style={styles.planHighlightEyebrow}>
+                    ◆ ANTÍDOTO ATIVADO PARA SUA DOR
+                  </Text>
+                  <Text style={styles.planHighlightTitle}>
+                    {painMeta.antidoteLabel}
+                  </Text>
+                  <Text style={styles.planHighlightDesc}>
+                    {painMeta.antidoteDetail}
+                  </Text>
+                </View>
+
                 <View style={styles.passportGrid}>
                   <View style={styles.passportMetric}>
-                    <Text style={styles.metricLabel}>Concurso Alvo</Text>
-                    <Text style={styles.metricValue} numberOfLines={2}>
-                      {targetExamTitle}
-                    </Text>
-                  </View>
-                  <View style={styles.passportMetric}>
-                    <Text style={styles.metricLabel}>Banca & Cota</Text>
+                    <Text style={styles.metricLabel}>Rotina Semanal</Text>
                     <Text style={styles.metricValue}>
-                      {targetBanca} • {dailyQuestionsQuota} q/dia
+                      {dailyHoursGoal}h/dia • {weeklyHours}h/sem
                     </Text>
                   </View>
                   <View style={styles.passportMetric}>
-                    <Text style={styles.metricLabel}>Meta Diária</Text>
+                    <Text style={styles.metricLabel}>Cota de Questões</Text>
                     <Text style={styles.metricValue}>
-                      {dailyHoursGoal}h líquidas
+                      {dailyQuestionsQuota} q/dia ({targetBanca})
                     </Text>
                   </View>
                   <View style={styles.passportMetric}>
-                    <Text style={styles.metricLabel}>Blindagem Ativa</Text>
+                    <Text style={styles.metricLabel}>Retenção SM-2</Text>
+                    <Text style={styles.metricValue}>Revisão automática</Text>
+                  </View>
+                  <View style={styles.passportMetric}>
+                    <Text style={styles.metricLabel}>Blindagem</Text>
                     <Text style={styles.metricValue} numberOfLines={2}>
                       {focusSubjects.join(', ')}
                     </Text>
                   </View>
                 </View>
               </View>
+
+              {/* PACTO DE POSSE (COMMITMENT) */}
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: commitmentSigned }}
+                onPress={() => {
+                  const next = !commitmentSigned;
+                  setCommitmentSigned(next);
+                  if (next) haptics.notifySuccess();
+                  else haptics.tapLight();
+                }}
+                style={[
+                  styles.pactCard,
+                  {
+                    backgroundColor: commitmentSigned
+                      ? colors.accentPrimarySoft
+                      : colors.bgSurface,
+                    borderColor: commitmentSigned
+                      ? colors.accentPrimary
+                      : colors.borderStrong,
+                  },
+                ]}
+              >
+                <View style={styles.pactHeader}>
+                  <View style={styles.pactTitleRow}>
+                    <ShieldCheck
+                      size={18}
+                      color={
+                        commitmentSigned
+                          ? colors.accentPrimary
+                          : colors.textMuted
+                      }
+                    />
+                    <Text
+                      style={[styles.pactTitle, { color: colors.textPrimary }]}
+                    >
+                      Pacto de Compromisso
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.pactCheckBox,
+                      {
+                        backgroundColor: commitmentSigned
+                          ? colors.accentPrimary
+                          : 'transparent',
+                        borderColor: commitmentSigned
+                          ? colors.accentPrimary
+                          : colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    {commitmentSigned ? (
+                      <Check size={14} color="#FFFFFF" />
+                    ) : null}
+                  </View>
+                </View>
+
+                <Text
+                  style={[styles.pactBody, { color: colors.textSecondary }]}
+                >
+                  {`"Comprometo-me a cumprir ${dailyHoursGoal}h/dia com foco nos meus pontos cegos e revisões SM-2 rumo à aprovação em ${targetExamTitle}."`}
+                </Text>
+
+                <Text
+                  style={[
+                    styles.pactSeal,
+                    {
+                      color: commitmentSigned
+                        ? colors.accentPrimary
+                        : colors.textMuted,
+                    },
+                  ]}
+                >
+                  {commitmentSigned
+                    ? `◆ Pacto selado por ${warName.trim() || fullName.trim() || 'você'}`
+                    : 'Toque aqui para assinar seu compromisso'}
+                </Text>
+              </Pressable>
             </View>
           )}
         </ScrollView>
+      </KeyboardAvoidingView>
 
-        <View
-          style={[
-            styles.bottomBar,
-            isCinematicStep
-              ? {
-                  borderTopColor: 'rgba(255, 255, 255, 0.10)',
-                  backgroundColor: '#080C14',
-                }
-              : {
-                  borderTopColor: colors.borderSubtle,
-                  backgroundColor: colors.bgSurface,
-                },
-          ]}
-        >
-          {isCinematicStep ? (
-            <GuardianThumbDock
-              selectedId={guardianId}
-              recommendedId={recommendedGuardianId}
-              onSelect={(id) => {
-                haptics.tapLight();
-                setGuardianId(id);
-              }}
-            />
-          ) : null}
-
-          {step < TOTAL_STEPS ? (
-            <Button
-              title={
-                isCinematicStep
-                  ? `Continuar com ${selectedGuardian.name.split(' ')[0]}`
-                  : 'Continuar'
+      <View
+        style={[
+          styles.bottomBar,
+          isCinematicStep
+            ? {
+                borderTopColor: 'rgba(255, 255, 255, 0.10)',
+                backgroundColor: '#080C14',
               }
-              onPress={goNext}
-              icon={<ChevronRight size={18} color="#FFFFFF" />}
-            />
-          ) : (
-            <Button
-              title="Entrar na Plataforma Argus"
-              variant="success"
-              onPress={handleFinish}
-              icon={<Sparkles size={18} color="#FFFFFF" />}
-            />
-          )}
-        </View>
-      </SafeAreaView>
+            : {
+                borderTopColor: colors.borderSubtle,
+                backgroundColor: colors.bgSurface,
+              },
+        ]}
+      >
+        {isCinematicStep ? (
+          <GuardianThumbDock
+            selectedId={guardianId}
+            recommendedId={recommendedGuardianId}
+            onSelect={(id) => {
+              haptics.tapLight();
+              setGuardianId(id);
+            }}
+          />
+        ) : null}
+
+        {step < TOTAL_STEPS ? (
+          <Button
+            title={
+              isCinematicStep
+                ? `Continuar com ${selectedGuardian.name.split(' ')[0]}`
+                : 'Continuar'
+            }
+            onPress={goNext}
+            icon={<ChevronRight size={18} color="#FFFFFF" />}
+          />
+        ) : (
+          <Button
+            title={
+              commitmentSigned
+                ? 'Ativar Meu Plano Agora'
+                : 'Assinar Pacto e Ativar Plano'
+            }
+            variant={commitmentSigned ? 'success' : 'primary'}
+            onPress={handleFinish}
+            icon={<Sparkles size={18} color="#FFFFFF" />}
+          />
+        )}
+      </View>
+    </SafeAreaView>
   );
 
   if (isCinematicStep) {
@@ -733,6 +1015,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   iconBtn: {
     width: 40,
@@ -741,6 +1024,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loginPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  loginPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    fontWeight: '700',
   },
   cinematicShell: {
     flex: 1,
@@ -783,6 +1077,49 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   card: { gap: 14 },
+  painCard: {
+    padding: 14,
+    gap: 10,
+  },
+  painRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  painIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  painTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  painSub: {
+    fontFamily: fonts.regular,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+    marginTop: 3,
+  },
+  antidoteStrip: {
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 3,
+  },
+  antidoteStripLabel: {
+    fontFamily: fonts.extrabold,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  antidoteStripText: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
+    lineHeight: 16,
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -888,6 +1225,33 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     fontWeight: '800',
   },
+  planHighlightBox: {
+    backgroundColor: 'rgba(56, 189, 248, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.28)',
+    borderRadius: radius.md,
+    padding: 12,
+    gap: 4,
+  },
+  planHighlightEyebrow: {
+    fontFamily: fonts.extrabold,
+    color: ARGUS_BRAND.colors.cyan,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  planHighlightTitle: {
+    fontFamily: fonts.extrabold,
+    color: '#FFFFFF',
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  planHighlightDesc: {
+    fontFamily: fonts.regular,
+    color: '#CBD5E1',
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+  },
   passportGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -911,6 +1275,47 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: '#FFFFFF',
     fontSize: fontSize.sm,
+    fontWeight: '700',
+  },
+  pactCard: {
+    borderRadius: 18,
+    borderWidth: 1.5,
+    padding: 15,
+    gap: 10,
+  },
+  pactHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  pactTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  pactTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.sm,
+    fontWeight: '800',
+  },
+  pactCheckBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pactBody: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
+    lineHeight: 19,
+    fontStyle: 'italic',
+  },
+  pactSeal: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
     fontWeight: '700',
   },
   bottomBar: {

@@ -343,6 +343,12 @@ export interface GuardianAnimal {
   image: number;
 }
 
+export type StudyPainPointId =
+  | 'pegadinhas'
+  | 'tempo'
+  | 'estagnado'
+  | 'esquecimento';
+
 export interface StudentProfile {
   name: string;
   email?: string;
@@ -362,7 +368,8 @@ export interface StudentProfile {
   dailyHoursGoal: number;
   experienceLevel: 'iniciante' | 'intermediario' | 'veterano';
   guardianAnimalId: GuardianAnimalId;
-  mainPainPoint?: 'pegadinhas' | 'tempo' | 'estagnado' | 'esquecimento';
+  mainPainPoint?: StudyPainPointId;
+  commitmentSignedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -80,8 +80,9 @@ export default function SplashIndex() {
   useEffect(() => {
     if (!isHydrated || !hasRehydrated || !minDelayDone) return;
 
+    // Funil de baixa fricção: novos usuários fazem o onboarding e recebem seu plano antes de criar conta
     if (!isAuthenticated && !isDemoMode) {
-      router.replace('/(auth)/login');
+      router.replace(onboardingCompleted ? '/(auth)/login' : '/onboarding');
       return;
     }
 

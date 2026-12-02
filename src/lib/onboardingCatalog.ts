@@ -364,6 +364,78 @@ export const FOCUS_AREA_OPTIONS = [
 
 export const HOURS_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10] as const;
 
+export interface PainPointOption {
+  id: 'pegadinhas' | 'esquecimento' | 'tempo' | 'estagnado';
+  title: string;
+  subtitle: string;
+  antidoteLabel: string;
+  antidoteDetail: string;
+  paywallHeadline: (banca: string) => string;
+  paywallSub: (examTitle: string, dailyHours: number) => string;
+}
+
+export const PAIN_POINT_OPTIONS: readonly PainPointOption[] = [
+  {
+    id: 'pegadinhas',
+    title: 'Caio em pegadinhas da banca',
+    subtitle:
+      'Domino a teoria geral, mas perco pontos em exceções literais e trocas sutis de palavras.',
+    antidoteLabel: 'Blindagem Anti-Pegadinha IA',
+    antidoteDetail:
+      'Diagnóstico Jurídico IA aponta o artigo exato e a armadilha semântica após cada erro.',
+    paywallHeadline: (banca) =>
+      `Pare de perder pontos em pegadinhas da ${banca}.`,
+    paywallSub: (examTitle, dailyHours) =>
+      `Seu plano de ${dailyHours}h/dia para ${examTitle} já está calibrado com Caça-Pegadinha e Diagnóstico Jurídico IA.`,
+  },
+  {
+    id: 'esquecimento',
+    title: 'Esqueço o que estudei semanas depois',
+    subtitle:
+      'Leio a matéria e faço exercícios, mas na hora do simulado os prazos e artigos somem.',
+    antidoteLabel: 'Retenção Científica SM-2',
+    antidoteDetail:
+      'Cada erro vira flashcard SM-2 agendado automaticamente antes da curva de esquecimento.',
+    paywallHeadline: () => 'Retenha lei seca e prazos até o dia da prova.',
+    paywallSub: (examTitle, dailyHours) =>
+      `Ative revisão espaçada SM-2 e Micro-Resumos 80/20 integrados ao seu ciclo de ${dailyHours}h/dia para ${examTitle}.`,
+  },
+  {
+    id: 'tempo',
+    title: 'Pouco tempo e edital gigante',
+    subtitle:
+      'Rotina apertada e insegurança sobre quais tópicos realmente decidem a nota de corte.',
+    antidoteLabel: 'Filtro Cirúrgico 80/20',
+    antidoteDetail:
+      'Ciclo dinâmico prioriza os 20% do edital que concentram 80% das questões cobradas.',
+    paywallHeadline: (banca) =>
+      `Estude os 20% que decidem 80% da prova ${banca}.`,
+    paywallSub: (examTitle, dailyHours) =>
+      `Transforme suas ${dailyHours}h/dia em avanço real no edital verticalizado de ${examTitle} sem desperdiçar horas.`,
+  },
+  {
+    id: 'estagnado',
+    title: 'Nota estagnada abaixo do corte',
+    subtitle:
+      'Já estudo há meses, mas travo entre 65% e 75% sem romper a barreira da aprovação.',
+    antidoteLabel: 'Radar de Pontos Cegos',
+    antidoteDetail:
+      'Psicometria identifica exatamente onde você sangra pontos para romper os 82%+ de acerto.',
+    paywallHeadline: (banca) =>
+      `Rompa a barreira dos 80%+ na banca ${banca}.`,
+    paywallSub: (examTitle, dailyHours) =>
+      `Desbloqueie psicometria de pontos cegos, correção discursiva IA e simulados táticos para ${examTitle} (${dailyHours}h/dia).`,
+  },
+] as const;
+
+export function getPainPointMeta(
+  id?: 'pegadinhas' | 'esquecimento' | 'tempo' | 'estagnado'
+): PainPointOption {
+  return (
+    PAIN_POINT_OPTIONS.find((item) => item.id === id) || PAIN_POINT_OPTIONS[0]
+  );
+}
+
 export function normalizeText(value: string): string {
   return (value || '')
     .normalize('NFD')

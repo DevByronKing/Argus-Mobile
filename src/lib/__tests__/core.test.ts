@@ -7,7 +7,9 @@ import {
 } from '../sm2.ts';
 import { generateDynamicSchedule } from '../studyCycle.ts';
 import {
+  PAIN_POINT_OPTIONS,
   POPULAR_TARGETS,
+  getPainPointMeta,
   matchPopularTarget,
   sanitizeWarName,
 } from '../onboardingCatalog.ts';
@@ -208,4 +210,13 @@ test('flashcard gesture helpers block unflipped swipes and resolve left/right ra
   assert.equal(resolveSwipeRating(30, true), null);
   assert.equal(computeSwipeProgress(200, 100), 1);
   assert.equal(computeSwipeProgress(-200, 100), -1);
+});
+
+test('PAIN_POINT_OPTIONS and getPainPointMeta personalize onboarding antidotes and paywall copy', () => {
+  assert.equal(PAIN_POINT_OPTIONS.length, 4);
+  const meta = getPainPointMeta('pegadinhas');
+  assert.equal(meta.id, 'pegadinhas');
+  assert.ok(meta.paywallHeadline('FGV').includes('FGV'));
+  assert.ok(meta.paywallSub('SEFAZ-SP', 4).includes('4h/dia'));
+  assert.equal(getPainPointMeta(undefined).id, 'pegadinhas');
 });

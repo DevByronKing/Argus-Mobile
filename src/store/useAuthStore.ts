@@ -28,6 +28,8 @@ export interface OnboardingDraft {
   weakSubject: string;
   focusSubjects?: string[];
   guardianAnimalId: StudentProfile['guardianAnimalId'];
+  mainPainPoint?: StudentProfile['mainPainPoint'];
+  commitmentSigned?: boolean;
 }
 
 interface AuthState {
