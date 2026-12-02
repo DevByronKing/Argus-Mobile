@@ -53,7 +53,10 @@ async function getAuthenticatedSupabaseClient(): Promise<SupabaseClient | null> 
   });
 }
 
+export type OAuthProvider = 'google' | 'apple';
+
 export async function getSupabaseOAuthUrl(
+  provider: OAuthProvider = 'google',
   redirectTo: string = 'argus-app://auth/callback'
 ): Promise<string | null> {
   const client = getSupabaseClient();
@@ -61,14 +64,18 @@ export async function getSupabaseOAuthUrl(
 
   try {
     const { data, error } = await client.auth.signInWithOAuth({
-      provider: 'google',
+      provider,
       options: {
         redirectTo,
         skipBrowserRedirect: true,
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'consent',
-        },
+        ...(provider === 'google'
+          ? {
+              queryParams: {
+                access_type: 'offline',
+                prompt: 'consent',
+              },
+            }
+          : {}),
       },
     });
     if (error || !data?.url) return null;

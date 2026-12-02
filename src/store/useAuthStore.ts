@@ -15,6 +15,8 @@ import { notificationsService } from '@/services/notifications';
 import { secureStorage } from '@/services/secureStorage';
 import { useStudyStore } from '@/store/useStudyStore';
 
+export type AuthMethod = 'apple' | 'google' | 'email';
+
 export interface OnboardingDraft {
   step: number;
   fullName: string;
@@ -41,6 +43,7 @@ interface AuthState {
   onboardingCompleted: boolean;
   studentProfile: StudentProfile;
   onboardingDraft: OnboardingDraft | null;
+  lastLoginMethod: AuthMethod | null;
 
   hydrateSession: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -55,7 +58,11 @@ interface AuthState {
     guardianName?: string;
     guardianContact?: string;
   }) => Promise<void>;
-  handleOAuthToken: (token: string) => Promise<void>;
+  handleOAuthToken: (
+    token: string,
+    provider?: Exclude<AuthMethod, 'email'>
+  ) => Promise<void>;
+  setLastLoginMethod: (method: AuthMethod | null) => void;
   enterDemoMode: () => void;
   logout: () => Promise<void>;
   deleteAccount: (reason?: string) => Promise<{
@@ -122,6 +129,7 @@ export const useAuthStore = create<AuthState>()(
       onboardingCompleted: false,
       studentProfile: DEFAULT_STUDENT_PROFILE,
       onboardingDraft: null,
+      lastLoginMethod: null,
 
       hydrateSession: async () => {
         try {
@@ -249,6 +257,7 @@ export const useAuthStore = create<AuthState>()(
         set((state) => ({
           isAuthenticated: true,
           isDemoMode: false,
+          lastLoginMethod: 'email',
           user: {
             ...user,
             isAdmin: Boolean(res.isAdmin || user?.isAdmin),
@@ -277,6 +286,7 @@ export const useAuthStore = create<AuthState>()(
         set((state) => ({
           isAuthenticated: hasToken,
           isDemoMode: !hasToken,
+          lastLoginMethod: 'email',
           user: res.user || null,
           subscriptionTier: 'aspirante',
           subscriptionStatus: 'inactive',
@@ -295,9 +305,16 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      handleOAuthToken: async (token: string) => {
+      handleOAuthToken: async (token, provider) => {
+        if (provider) {
+          set({ lastLoginMethod: provider });
+        }
         await secureStorage.setToken(token);
         await get().refreshSession();
+      },
+
+      setLastLoginMethod: (method) => {
+        set({ lastLoginMethod: method });
       },
 
       enterDemoMode: () => {
@@ -355,6 +372,7 @@ export const useAuthStore = create<AuthState>()(
           onboardingCompleted: false,
           studentProfile: DEFAULT_STUDENT_PROFILE,
           onboardingDraft: null,
+          lastLoginMethod: null,
         });
 
         await AsyncStorage.removeItem('argus-mobile-auth-profile').catch(
@@ -398,6 +416,7 @@ export const useAuthStore = create<AuthState>()(
         studentProfile: state.studentProfile,
         onboardingDraft: state.onboardingDraft,
         isDemoMode: state.isDemoMode,
+        lastLoginMethod: state.lastLoginMethod,
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {

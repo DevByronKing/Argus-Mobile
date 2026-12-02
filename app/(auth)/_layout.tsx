@@ -12,7 +12,10 @@ export default function AuthLayout() {
         contentStyle: { backgroundColor: colors.bgCanvas },
       }}
     >
-      <Stack.Screen name="login" />
+      <Stack.Screen
+        name="login"
+        options={{ contentStyle: { backgroundColor: '#080C14' } }}
+      />
       <Stack.Screen name="register" />
       <Stack.Screen name="forgot-password" />
     </Stack>

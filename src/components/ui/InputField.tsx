@@ -8,7 +8,13 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
-import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
+import {
+  darkColors,
+  fonts,
+  fontSize,
+  radius,
+  useAppTheme,
+} from '@/theme/tokens';
 
 export type TextInputRef = ComponentRef<typeof TextInput>;
 
@@ -17,6 +23,7 @@ interface InputFieldProps extends TextInputProps {
   helperText?: string;
   error?: string;
   leftIcon?: React.ReactNode;
+  forceDark?: boolean;
 }
 
 export const InputField = forwardRef<TextInputRef, InputFieldProps>(
@@ -26,6 +33,7 @@ export const InputField = forwardRef<TextInputRef, InputFieldProps>(
       helperText,
       error,
       leftIcon,
+      forceDark = false,
       style,
       secureTextEntry,
       onFocus,
@@ -34,7 +42,8 @@ export const InputField = forwardRef<TextInputRef, InputFieldProps>(
     },
     ref
   ) {
-    const { colors } = useAppTheme();
+    const { colors: themeColors } = useAppTheme();
+    const colors = forceDark ? darkColors : themeColors;
     const [focused, setFocused] = useState(false);
     const [hidden, setHidden] = useState(Boolean(secureTextEntry));
 
