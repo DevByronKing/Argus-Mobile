@@ -20,13 +20,14 @@ import Svg, {
 } from 'react-native-svg';
 import { ArgusLogo } from '@/components/ArgusLogo';
 import { useAuthStore } from '@/store/useAuthStore';
+import { ARGUS_BRAND } from '@/theme/brand';
 import { fonts, useAppTheme } from '@/theme/tokens';
 
 /**
- * SplashScreen idêntica à Argus/src/components/SplashScreen.tsx do Argus Web:
- * - Fundo #060913 + Halo Radial Azul/Ciano
- * - Anel circular fino concêntrico SVG (#2563EB -> #06B6D4) com progresso animado
- * - Medalhão #0B1120 com Íris Neural Oficial + Barra minimalista de 4px
+ * SplashScreen oficial Argus:
+ * - Fundo Obsidian (#080C14) / Papel Editorial (#F8FAFC) + Halo Radial Cobalt/Cyan
+ * - Anel circular fino concêntrico SVG (#2563EB -> #38BDF8) com progresso animado
+ * - Medalhão oficial Obsidian Squircle + Barra minimalista de 4px
  */
 export default function SplashIndex() {
   const router = useRouter();
@@ -108,19 +109,19 @@ export default function SplashIndex() {
     <View
       style={[
         styles.container,
-        { backgroundColor: isDark ? '#080C14' : '#F8FAFC' },
+        { backgroundColor: isDark ? ARGUS_BRAND.colors.obsidian : ARGUS_BRAND.colors.paper },
       ]}
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
-      {/* Halo radial suave idêntico ao SplashScreen.tsx do Web */}
+      {/* Halo radial suave */}
       <View style={styles.haloWrap} pointerEvents="none">
         <Svg width={360} height={360} viewBox="0 0 360 360">
           <Defs>
             <RadialGradient id="splashHalo" cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#2563EB" stopOpacity={isDark ? '0.24' : '0.18'} />
-              <Stop offset="50%" stopColor="#06B6D4" stopOpacity={isDark ? '0.09' : '0.06'} />
-              <Stop offset="100%" stopColor={isDark ? '#080C14' : '#F8FAFC'} stopOpacity="0" />
+              <Stop offset="0%" stopColor={ARGUS_BRAND.colors.cobalt} stopOpacity={isDark ? '0.24' : '0.16'} />
+              <Stop offset="50%" stopColor={ARGUS_BRAND.colors.cyan} stopOpacity={isDark ? '0.10' : '0.06'} />
+              <Stop offset="100%" stopColor={isDark ? ARGUS_BRAND.colors.obsidian : ARGUS_BRAND.colors.paper} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="360" height="360" fill="url(#splashHalo)" />
@@ -151,8 +152,8 @@ export default function SplashIndex() {
                 x2="100%"
                 y2="100%"
               >
-                <Stop offset="0%" stopColor="#2563EB" />
-                <Stop offset="100%" stopColor="#06B6D4" />
+                <Stop offset="0%" stopColor={ARGUS_BRAND.colors.cobalt} />
+                <Stop offset="100%" stopColor={ARGUS_BRAND.colors.cyan} />
               </SvgLinearGradient>
             </Defs>
             <Circle
@@ -181,7 +182,7 @@ export default function SplashIndex() {
             style={[
               styles.medallionOuter,
               {
-                backgroundColor: isDark ? '#080C14' : '#FFFFFF',
+                backgroundColor: isDark ? ARGUS_BRAND.colors.obsidian : '#FFFFFF',
                 borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : '#E2E8F0',
               },
             ]}
@@ -190,11 +191,16 @@ export default function SplashIndex() {
           </View>
         </View>
 
-        <Text style={[styles.title, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-          Argus
+        <Text style={[styles.title, { color: isDark ? '#FFFFFF' : ARGUS_BRAND.colors.navy }]}>
+          {ARGUS_BRAND.name}
         </Text>
-        <Text style={[styles.titleSub, { color: isDark ? '#38BDF8' : '#2563EB' }]}>
-          Acelerador Cognitivo
+        <Text
+          style={[
+            styles.titleSub,
+            { color: isDark ? ARGUS_BRAND.colors.cyan : ARGUS_BRAND.colors.cobalt },
+          ]}
+        >
+          {ARGUS_BRAND.shortTagline}
         </Text>
 
         <View
@@ -204,7 +210,7 @@ export default function SplashIndex() {
           ]}
         >
           <LinearGradient
-            colors={['#3B82F6', '#22D3EE']}
+            colors={[ARGUS_BRAND.colors.cobalt, ARGUS_BRAND.colors.cyan]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.barFill, { width: `${Math.max(progress, 8)}%` }]}

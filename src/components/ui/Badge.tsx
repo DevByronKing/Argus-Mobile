@@ -23,6 +23,7 @@ interface BadgeProps {
   label: string;
   tone?: BadgeTone;
   hasDot?: boolean;
+  dotShape?: 'diamond' | 'circle';
   style?: StyleProp<ViewStyle>;
 }
 
@@ -30,6 +31,7 @@ export function Badge({
   label,
   tone = 'neutral',
   hasDot = false,
+  dotShape = 'diamond',
   style,
 }: BadgeProps) {
   const { isDark } = useAppTheme();
@@ -37,10 +39,10 @@ export function Badge({
   const palette = (() => {
     if (tone === 'onDark') {
       return {
-        bg: 'rgba(255, 255, 255, 0.16)',
-        border: 'rgba(255, 255, 255, 0.28)',
+        bg: 'rgba(56, 189, 248, 0.14)',
+        border: 'rgba(56, 189, 248, 0.34)',
         text: '#FFFFFF',
-        dot: '#34D399',
+        dot: '#38BDF8',
       };
     }
     if (tone === 'brand' || tone === 'purple') {
@@ -64,7 +66,7 @@ export function Badge({
             bg: 'rgba(37, 99, 235, 0.2)',
             border: 'rgba(96, 165, 250, 0.35)',
             text: '#93C5FD',
-            dot: '#60A5FA',
+            dot: '#38BDF8',
           }
         : {
             bg: '#EFF6FF',
@@ -76,16 +78,16 @@ export function Badge({
     if (tone === 'cyan') {
       return isDark
         ? {
-            bg: 'rgba(6, 182, 212, 0.18)',
-            border: 'rgba(34, 211, 238, 0.35)',
-            text: '#67E8F9',
-            dot: '#22D3EE',
+            bg: 'rgba(56, 189, 248, 0.16)',
+            border: 'rgba(56, 189, 248, 0.36)',
+            text: '#7DD3FC',
+            dot: '#38BDF8',
           }
         : {
             bg: '#ECFEFF',
             border: '#A5F3FC',
             text: '#0E7490',
-            dot: '#06B6D4',
+            dot: '#0284C7',
           };
     }
     if (tone === 'green') {
@@ -157,7 +159,12 @@ export function Badge({
       ]}
     >
       {hasDot && (
-        <View style={[styles.dot, { backgroundColor: palette.dot }]} />
+        <View
+          style={[
+            dotShape === 'diamond' ? styles.diamond : styles.dot,
+            { backgroundColor: palette.dot },
+          ]}
+        />
       )}
       <Text style={[styles.text, { color: palette.text }]} numberOfLines={1}>
         {label}
@@ -171,11 +178,17 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: radius.pill,
     borderWidth: 1,
+  },
+  diamond: {
+    width: 5.5,
+    height: 5.5,
+    borderRadius: 1,
+    transform: [{ rotate: '45deg' }],
   },
   dot: {
     width: 6,
@@ -187,6 +200,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.45,
   },
 });

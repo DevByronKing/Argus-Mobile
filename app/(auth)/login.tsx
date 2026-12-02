@@ -37,6 +37,7 @@ import {
   isSupabaseConfigured,
 } from '@/services/supabaseSync';
 import { useAuthStore } from '@/store/useAuthStore';
+import { ARGUS_BRAND } from '@/theme/brand';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -174,9 +175,9 @@ export default function LoginScreen() {
           >
             <View style={styles.hero}>
               <ArgusLogo
-                size={54}
-                showWordmark
-                subtitle="Acelerador Cognitivo"
+                size={56}
+                variant="stacked"
+                subtitle={ARGUS_BRAND.tagline}
               />
               <GoogleAIEngineBadge variant="compact" style={styles.aiBadge} />
             </View>

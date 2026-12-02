@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { GuardianAnimalId } from '@/lib/types';
 import { useThemeStore, type ThemeMode } from '@/store/useThemeStore';
 
@@ -7,7 +8,7 @@ import { useThemeStore, type ThemeMode } from '@/store/useThemeStore';
  * ============================================================================
  * - Modo Claro Editorial (Papel Frio #F8FAFC + Cards #FFFFFF + Índigo/Royal Blue + Esmeralda)
  * - Modo Escuro Cyber-Academic (Obsidian #080C14 + Surface #0F172A + Cards #131E35)
- * - Tipografia Oficial: Plus Jakarta Sans (400, 500, 600, 700, 800)
+ * - Tipografia Oficial: Plus Jakarta Sans (400, 500, 600, 700, 800) + Mono Tabular
  */
 
 export interface ThemeColors {
@@ -27,6 +28,10 @@ export interface ThemeColors {
   textSecondary: string;
   textMuted: string;
   textOnBrand: string;
+
+  // Brand Signature (DNA da Logo Obsidian + Diamante Ciano)
+  brandObsidian: string;
+  brandCyan: string;
 
   // Brand & Semantic Accents (Argus Web)
   accentPrimary: string;
@@ -73,6 +78,9 @@ export const lightColors: ThemeColors = {
   textMuted: '#64748B',
   textOnBrand: '#FFFFFF',
 
+  brandObsidian: '#080C14',
+  brandCyan: '#38BDF8',
+
   accentPrimary: '#2563EB',
   accentPrimarySoft: '#EFF6FF',
   accentIndigo: '#4338CA',
@@ -116,6 +124,9 @@ export const darkColors: ThemeColors = {
   textMuted: '#94A3B8',
   textOnBrand: '#FFFFFF',
 
+  brandObsidian: '#080C14',
+  brandCyan: '#38BDF8',
+
   accentPrimary: '#3B82F6',
   accentPrimarySoft: 'rgba(59, 130, 246, 0.16)',
   accentIndigo: '#818CF8',
@@ -150,6 +161,11 @@ export const fonts = {
   semibold: 'PlusJakartaSans_600SemiBold',
   bold: 'PlusJakartaSans_700Bold',
   extrabold: 'PlusJakartaSans_800ExtraBold',
+  mono: Platform.select({
+    ios: 'Menlo',
+    android: 'monospace',
+    default: 'monospace',
+  }),
 } as const;
 
 export const radius = {

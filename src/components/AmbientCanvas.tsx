@@ -1,6 +1,13 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, {
+  Defs,
+  Line,
+  Polygon,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { useAppTheme } from '@/theme/tokens';
 
 interface AmbientCanvasProps {
@@ -9,8 +16,14 @@ interface AmbientCanvasProps {
   showGrid?: boolean;
 }
 
+const BLUEPRINT_DIAMONDS = [
+  { x: 80, y: 80 },
+  { x: 320, y: 40 },
+  { x: 240, y: 160 },
+] as const;
+
 /**
- * Ambient Mesh + Blueprint Grid idêntico ao globals.css e LandingHero.tsx do Argus Web.
+ * Ambient Mesh + Blueprint Grid com marcadores diamante proprietários do Argus.
  */
 export function AmbientCanvas({
   children,
@@ -39,7 +52,7 @@ export function AmbientCanvas({
             <RadialGradient id="auraCyan" cx="88%" cy="16%" rx="55%" ry="48%">
               <Stop
                 offset="0%"
-                stopColor={isDark ? '#06B6D4' : '#0EA5E9'}
+                stopColor={isDark ? '#38BDF8' : '#0284C7'}
                 stopOpacity={isDark ? '0.16' : '0.09'}
               />
               <Stop
@@ -90,6 +103,15 @@ export function AmbientCanvas({
                 stroke={isDark ? '#1E293B' : '#E2E8F0'}
                 strokeOpacity={isDark ? 0.32 : 0.45}
                 strokeWidth="0.7"
+              />
+            ))}
+          {showGrid &&
+            BLUEPRINT_DIAMONDS.map(({ x, y }) => (
+              <Polygon
+                key={`dm-${x}-${y}`}
+                points={`${x},${y - 3.5} ${x + 2.5},${y} ${x},${y + 3.5} ${x - 2.5},${y}`}
+                fill={isDark ? '#38BDF8' : '#2563EB'}
+                fillOpacity={isDark ? 0.24 : 0.16}
               />
             ))}
         </Svg>

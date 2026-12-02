@@ -1,31 +1,74 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { ARGUS_BRAND } from '@/theme/brand';
 import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
+
+export type ArgusLogoVariant =
+  | 'squircle'
+  | 'horizontal'
+  | 'stacked'
+  | 'mark'
+  | 'mono';
 
 interface ArgusLogoProps {
   size?: number;
+  variant?: ArgusLogoVariant;
   showWordmark?: boolean;
   subtitle?: string;
   forceDark?: boolean;
 }
 
 /**
- * Emblema oficial do Argus (Opção #10 — Obsidian Squircle):
+ * Emblema oficial do Argus (Identidade Visual — Obsidian Squircle):
  * Squircle #080C14 com ápice alado "A" em branco puro e núcleo diamante ciano (#38BDF8).
+ * Suporta todas as assinaturas oficiais do Brandbook (squircle, horizontal, stacked, mark, mono).
  */
 export function ArgusLogo({
   size = 64,
+  variant = 'squircle',
   showWordmark = false,
   subtitle,
   forceDark,
 }: ArgusLogoProps) {
   const { colors, isDark } = useAppTheme();
   const darkSurface = typeof forceDark === 'boolean' ? forceDark : isDark;
-  const cornerRadius = Math.round(size * 0.24);
+  const cornerRadius = Math.round(
+    size * ARGUS_BRAND.geometry.squircleRadiusRatio
+  );
 
-  return (
-    <View style={styles.wrapper}>
+  const isHorizontal = variant === 'horizontal';
+  const shouldRenderWordmark =
+    showWordmark || variant === 'horizontal' || variant === 'stacked';
+
+  const renderSymbol = () => {
+    if (variant === 'mark' || variant === 'mono') {
+      const apexFill = darkSurface ? '#FFFFFF' : ARGUS_BRAND.colors.obsidian;
+      const diamondFill =
+        variant === 'mono'
+          ? apexFill
+          : darkSurface
+            ? ARGUS_BRAND.colors.cyan
+            : ARGUS_BRAND.colors.cyanEditorial;
+      const diamondOpacity = variant === 'mono' ? 0.65 : 1;
+
+      return (
+        <Svg
+          width={size}
+          height={size}
+          viewBox={ARGUS_BRAND.geometry.markViewBox}
+        >
+          <Path d={ARGUS_BRAND.geometry.apexPath} fill={apexFill} />
+          <Path
+            d={ARGUS_BRAND.geometry.diamondPath}
+            fill={diamondFill}
+            fillOpacity={diamondOpacity}
+          />
+        </Svg>
+      );
+    }
+
+    return (
       <View
         style={[
           styles.medallion,
@@ -33,34 +76,73 @@ export function ArgusLogo({
             width: size,
             height: size,
             borderRadius: cornerRadius,
-            backgroundColor: '#080C14',
-            borderColor: '#334155',
+            backgroundColor: ARGUS_BRAND.colors.obsidian,
+            borderColor: ARGUS_BRAND.colors.slateBorder,
           },
         ]}
       >
-        <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Svg width={size} height={size} viewBox={ARGUS_BRAND.geometry.viewBox}>
           <Rect
             x="2"
             y="2"
             width="96"
             height="96"
             rx="24"
-            fill="#080C14"
-            stroke="#334155"
+            fill={ARGUS_BRAND.colors.obsidian}
+            stroke={ARGUS_BRAND.colors.slateBorder}
             strokeWidth="2.5"
           />
+          <Path d={ARGUS_BRAND.geometry.apexPath} fill="#FFFFFF" />
           <Path
-            d="M50 18 L83 76 L56.2 63.2 L59.8 56.5 L61.5 59.5 L69 63.5 L50 31 L31 63.5 L38.5 59.5 L40.2 56.5 L43.8 63.2 L17 76 Z"
-            fill="#FFFFFF"
-          />
-          <Path
-            d="M50 38.5 L58 53 L50 67.5 L42 53 Z"
-            fill="#38BDF8"
+            d={ARGUS_BRAND.geometry.diamondPath}
+            fill={ARGUS_BRAND.colors.cyan}
           />
         </Svg>
       </View>
+    );
+  };
 
-      {showWordmark && (
+  if (isHorizontal) {
+    return (
+      <View style={styles.horizontalWrapper}>
+        {renderSymbol()}
+        <View style={styles.horizontalTextBox}>
+          <Text
+            style={[
+              styles.wordmarkHorizontal,
+              {
+                fontSize: Math.max(17, Math.round(size * 0.52)),
+                color: darkSurface ? '#FFFFFF' : colors.textPrimary,
+              },
+            ]}
+          >
+            {ARGUS_BRAND.name}
+          </Text>
+          {subtitle ? (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.subtitleHorizontal,
+                {
+                  color: darkSurface
+                    ? ARGUS_BRAND.colors.cyan
+                    : colors.accentPrimary,
+                },
+              ]}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.wrapper}>
+      {renderSymbol()}
+
+      {shouldRenderWordmark && (
         <View style={styles.wordmarkBox}>
           <Text
             style={[
@@ -68,13 +150,17 @@ export function ArgusLogo({
               { color: darkSurface ? '#FFFFFF' : colors.textPrimary },
             ]}
           >
-            Argus
+            {ARGUS_BRAND.name}
           </Text>
           {subtitle ? (
             <Text
               style={[
                 styles.subtitle,
-                { color: darkSurface ? '#38BDF8' : colors.accentPrimary },
+                {
+                  color: darkSurface
+                    ? ARGUS_BRAND.colors.cyan
+                    : colors.accentPrimary,
+                },
               ]}
             >
               {subtitle}
@@ -91,12 +177,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  horizontalWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  horizontalTextBox: {
+    justifyContent: 'center',
+  },
   medallion: {
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#080C14',
+    shadowColor: ARGUS_BRAND.colors.obsidian,
     shadowOpacity: 0.3,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
@@ -113,6 +207,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.8,
   },
+  wordmarkHorizontal: {
+    fontFamily: fonts.extrabold,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    lineHeight: 22,
+  },
   subtitle: {
     marginTop: 2,
     fontFamily: fonts.bold,
@@ -120,5 +220,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
     letterSpacing: 0.2,
+  },
+  subtitleHorizontal: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
 });

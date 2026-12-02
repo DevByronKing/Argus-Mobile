@@ -6,7 +6,7 @@ import type { SubscriptionPlan } from '@/lib/types';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
-import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
+import { fonts, radius, useAppTheme } from '@/theme/tokens';
 import { ArgusLogo } from './ArgusLogo';
 
 interface ArgusTopBarProps {
@@ -102,13 +102,8 @@ export function ArgusTopBar({ showExamContext = true }: ArgusTopBarProps) {
       ]}
     >
       <View style={styles.mainRow}>
-        {/* Marca Argus */}
-        <View style={styles.brandRow}>
-          <ArgusLogo size={34} />
-          <Text style={[styles.brandText, { color: colors.textPrimary }]}>
-            Argus
-          </Text>
-        </View>
+        {/* Marca Argus — Assinatura Horizontal Oficial */}
+        <ArgusLogo size={34} variant="horizontal" />
 
         {/* Controles à direita: Ofensiva + Plano + Toggle Tema */}
         <View style={styles.actionsRow}>
@@ -249,17 +244,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-  },
-  brandText: {
-    fontFamily: fonts.extrabold,
-    fontSize: fontSize.lg,
-    fontWeight: '800',
-    letterSpacing: -0.5,
   },
   actionsRow: {
     flexDirection: 'row',
