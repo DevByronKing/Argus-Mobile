@@ -345,7 +345,16 @@ export const POPULAR_TARGETS: PopularTarget[] = [
   },
 ];
 
-export const BANCAS_LIST = ['FGV', 'Cebraspe', 'FCC', 'Vunesp', 'Cesgranrio'] as const;
+export const BANCAS_LIST = [
+  'FGV',
+  'Cebraspe',
+  'FCC',
+  'Vunesp',
+  'Cesgranrio',
+  'IBFC',
+  'Instituto AOCP',
+  'Quadrix',
+] as const;
 
 export const FOCUS_AREA_OPTIONS = [
   'Direito Administrativo',

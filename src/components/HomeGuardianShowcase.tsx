@@ -11,12 +11,10 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   Trophy,
 } from 'lucide-react-native';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { GuardianThumbDock } from '@/components/GuardianCinematicStage';
-import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import type { GuardianAnimal, GuardianAnimalId } from '@/lib/types';
 import { fonts, fontSize, radius } from '@/theme/tokens';
@@ -80,20 +78,10 @@ export function HomeGuardianShowcase({
     ]).start();
   }, [guardian.id, fadeAnim, scaleAnim]);
 
-  const isRecommended = guardian.id === recommendedId;
-
-  const statItems = [
-    { label: 'Foco', value: guardian.stats.foco, color: guardian.accentColor },
-    { label: 'Velocidade', value: guardian.stats.velocidade, color: '#38BDF8' },
-    { label: 'Resiliência', value: guardian.stats.resiliencia, color: '#34D399' },
-    { label: 'Estratégia', value: guardian.stats.estrategia, color: '#818CF8' },
-  ];
-
   return (
     <View style={styles.island}>
-      {/* Linha superior: Passaporte + XP */}
       <View style={styles.topRow}>
-        <Badge label="Passaporte Cognitivo" tone="onDark" hasDot />
+        <Text style={styles.guardianTagText}>{guardian.name.toUpperCase()}</Text>
         <Pressable
           onPress={onPressAchievements}
           accessibilityRole="button"
@@ -107,7 +95,6 @@ export function HomeGuardianShowcase({
         </Pressable>
       </View>
 
-      {/* Arena Hero Cinematográfica */}
       <Animated.View
         style={[
           styles.heroArena,
@@ -118,23 +105,23 @@ export function HomeGuardianShowcase({
         ]}
       >
         <View style={styles.haloSvgWrap} pointerEvents="none">
-          <Svg width={228} height={228} viewBox="0 0 228 228">
+          <Svg width={212} height={212} viewBox="0 0 212 212">
             <Defs>
               <RadialGradient id="homeGuardianHalo" cx="50%" cy="50%" r="50%">
-                <Stop offset="0%" stopColor={guardian.accentColor} stopOpacity="0.44" />
-                <Stop offset="55%" stopColor={guardian.accentColor} stopOpacity="0.14" />
+                <Stop offset="0%" stopColor={guardian.accentColor} stopOpacity="0.40" />
+                <Stop offset="58%" stopColor={guardian.accentColor} stopOpacity="0.12" />
                 <Stop offset="100%" stopColor="#080C14" stopOpacity="0" />
               </RadialGradient>
             </Defs>
-            <Rect x="0" y="0" width="228" height="228" fill="url(#homeGuardianHalo)" />
+            <Rect x="0" y="0" width="212" height="212" fill="url(#homeGuardianHalo)" />
             <Circle
-              cx="114"
-              cy="114"
-              r="84"
+              cx="106"
+              cy="106"
+              r="78"
               fill="none"
               stroke={guardian.accentColor}
-              strokeOpacity="0.45"
-              strokeWidth="1.4"
+              strokeOpacity="0.38"
+              strokeWidth="1.2"
               strokeDasharray="5 5"
             />
           </Svg>
@@ -155,88 +142,44 @@ export function HomeGuardianShowcase({
             resizeMode="cover"
           />
         </View>
-
-        <View
-          style={[
-            styles.anchorPill,
-            {
-              backgroundColor: isRecommended ? '#059669' : '#0F172A',
-              borderColor: isRecommended ? '#34D399' : guardian.accentColor,
-            },
-          ]}
-        >
-          <Sparkles size={10} color="#FFFFFF" />
-          <Text style={styles.anchorPillText} maxFontSizeMultiplier={1.15}>
-            {guardian.archetype.toUpperCase()}
-          </Text>
-        </View>
       </Animated.View>
 
-      {/* Ficha Compacta: Identidade + 4 Atributos + Alternador */}
-      <View style={styles.glassPanel}>
-        <View style={styles.identityHead}>
-          <Text style={styles.warName} numberOfLines={1}>
-            {guardian.emoji} {warName}
-          </Text>
-          <Text style={styles.guardianSub} numberOfLines={1}>
-            {guardian.name} •{' '}
-            <Text style={{ color: guardian.accentColor }}>
-              {guardian.superpower}
-            </Text>
-          </Text>
-        </View>
-
-        <View style={styles.statsGrid}>
-          {statItems.map((st) => (
-            <View key={st.label} style={styles.statCell}>
-              <View style={styles.statCellTop}>
-                <Text style={styles.statLabel}>{st.label}</Text>
-                <Text style={[styles.statVal, { color: st.color }]}>
-                  {st.value}%
-                </Text>
-              </View>
-              <View style={styles.statTrack}>
-                <View
-                  style={[
-                    styles.statFill,
-                    { width: `${st.value}%`, backgroundColor: st.color },
-                  ]}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-
+      <View style={styles.identityHead}>
+        <Text style={styles.warName} numberOfLines={1}>
+          {warName}
+        </Text>
         <Pressable
           onPress={() => setDockOpen((prev) => !prev)}
           accessibilityRole="button"
           accessibilityLabel={dockOpen ? 'Ocultar guardiões' : 'Trocar guardião'}
           style={({ pressed }) => [
-            styles.switchToggle,
-            dockOpen && { borderColor: guardian.accentColor },
-            pressed && { opacity: 0.85 },
+            styles.switchInlineBtn,
+            pressed && { opacity: 0.8 },
           ]}
         >
-          <Text style={styles.switchToggleText}>
-            {dockOpen ? 'Ocultar Guardiões' : 'Trocar Guardião'}
+          <Text style={[styles.switchInlineText, { color: guardian.accentColor }]}>
+            {dockOpen ? 'Fechar seleção' : 'Trocar Guardião'}
           </Text>
           {dockOpen ? (
-            <ChevronUp size={15} color="#CBD5E1" />
+            <ChevronUp size={13} color={guardian.accentColor} />
           ) : (
-            <ChevronDown size={15} color="#CBD5E1" />
+            <ChevronDown size={13} color={guardian.accentColor} />
           )}
         </Pressable>
-
-        {dockOpen ? (
-          <View style={styles.dockWrap}>
-            <GuardianThumbDock
-              selectedId={guardian.id}
-              recommendedId={recommendedId}
-              onSelect={(id) => onSelectGuardian(id)}
-            />
-          </View>
-        ) : null}
       </View>
+
+      {dockOpen ? (
+        <View style={styles.dockWrap}>
+          <GuardianThumbDock
+            selectedId={guardian.id}
+            recommendedId={recommendedId}
+            onSelect={(id) => {
+              onSelectGuardian(id);
+              setDockOpen(false);
+            }}
+          />
+        </View>
+      ) : null}
 
       {/* Banner Interativo do Edital Ativo */}
       <Pressable
@@ -293,6 +236,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  guardianTagText: {
+    fontFamily: fonts.extrabold,
+    color: '#94A3B8',
+    fontSize: 10.5,
+    letterSpacing: 1,
+  },
+  switchInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+  },
+  switchInlineText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
   },
   xpPill: {
     flexDirection: 'row',

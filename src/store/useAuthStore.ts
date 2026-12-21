@@ -5,6 +5,7 @@ import {
   DEFAULT_STUDENT_PROFILE,
   normalizeGuardianId,
 } from '@/lib/guardians';
+import { derivePlanFromUser } from '@/lib/planIntegrity';
 import type {
   AuthUser,
   StudentProfile,
@@ -13,6 +14,7 @@ import type {
 import { authApi } from '@/services/api';
 import { notificationsService } from '@/services/notifications';
 import { secureStorage } from '@/services/secureStorage';
+import { supabaseSyncService } from '@/services/supabaseSync';
 import { useStudyStore } from '@/store/useStudyStore';
 
 export type AuthMethod = 'apple' | 'google' | 'email';
@@ -83,38 +85,6 @@ const DEMO_USER: AuthUser = {
   name: 'Concurseiro Visitante',
   role: 'student',
 };
-
-const PAID_TIERS: SubscriptionPlan[] = ['lancamento', 'pro', 'elite', 'black'];
-
-function derivePlanFromUser(
-  user?: AuthUser | null,
-  isAdminFlag?: boolean
-): {
-  tier: SubscriptionPlan;
-  status: 'active' | 'inactive' | 'cancelled';
-  isPaid: boolean;
-} {
-  if (isAdminFlag || user?.isAdmin || user?.role === 'admin') {
-    return { tier: 'black', status: 'active', isPaid: true };
-  }
-
-  const tierRaw = (
-    user?.profile?.subscription_tier ||
-    user?.plan ||
-    'aspirante'
-  ).toLowerCase() as SubscriptionPlan;
-  const statusRaw = (user?.profile?.subscription_status || 'inactive').toLowerCase();
-  const isPaidTier = PAID_TIERS.includes(tierRaw);
-
-  if (isPaidTier && (statusRaw === 'active' || !user?.profile)) {
-    return { tier: tierRaw, status: 'active', isPaid: true };
-  }
-  return {
-    tier: isPaidTier ? tierRaw : 'aspirante',
-    status: statusRaw === 'cancelled' ? 'cancelled' : 'inactive',
-    isPaid: false,
-  };
-}
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -215,6 +185,16 @@ export const useAuthStore = create<AuthState>()(
                 : currentProfile.guardianAnimalId,
             },
           });
+
+          // Hidrata flashcards e ofensiva criados no Argus Web na mesma conta Supabase
+          supabaseSyncService
+            .pullStudyData(session.user.id)
+            .then((remoteStudy) => {
+              if (remoteStudy) {
+                useStudyStore.getState().mergeRemoteStudyData(remoteStudy);
+              }
+            })
+            .catch(() => {});
         } catch (err: any) {
           if (err?.status === 401) {
             await secureStorage.deleteToken();

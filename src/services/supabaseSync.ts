@@ -222,4 +222,59 @@ export const supabaseSyncService = {
       note: 'Sincronização em nuvem concluída com sucesso.',
     };
   },
+
+  async pullStudyData(userId?: string | null): Promise<{
+    flashcards: Flashcard[];
+    streakDays?: number;
+  } | null> {
+    if (!userId || userId === 'demo-student' || !isValidUuid(userId)) {
+      return null;
+    }
+    const client = await getAuthenticatedSupabaseClient();
+    if (!client) return null;
+
+    try {
+      const [cardsRes, profRes] = await Promise.all([
+        client
+          .from('flashcards')
+          .select('*')
+          .eq('user_id', userId)
+          .order('next_review_date', { ascending: true })
+          .limit(300),
+        client
+          .from('profiles')
+          .select('streak_days')
+          .eq('id', userId)
+          .maybeSingle(),
+      ]);
+
+      const flashcards: Flashcard[] = Array.isArray(cardsRes.data)
+        ? cardsRes.data.map((row: any) => ({
+            id: String(row.id),
+            subjectName: row.subject_name || 'Direito',
+            topicName: row.topic_name || 'Revisão',
+            front: row.front || '',
+            back: row.back || '',
+            errorOriginQuestionId: row.error_origin_question_id || undefined,
+            nextReviewDate:
+              typeof row.next_review_date === 'string'
+                ? row.next_review_date.slice(0, 10)
+                : new Date().toISOString().split('T')[0],
+            intervalDays: Number(row.interval_days) || 1,
+            repetitions: Number(row.repetitions) || 0,
+            easeFactor: Number(row.ease_factor) || 2.5,
+          }))
+        : [];
+
+      return {
+        flashcards,
+        streakDays:
+          typeof profRes.data?.streak_days === 'number'
+            ? profRes.data.streak_days
+            : undefined,
+      };
+    } catch {
+      return null;
+    }
+  },
 };

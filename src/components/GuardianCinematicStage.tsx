@@ -139,7 +139,7 @@ export function GuardianCinematicStage({
       <View style={styles.glassPanel}>
         <View style={styles.panelHead}>
           <Text style={styles.guardianName}>
-            {guardian.emoji} {guardian.name}
+            {guardian.name}
           </Text>
           {isRecommended ? (
             <Text

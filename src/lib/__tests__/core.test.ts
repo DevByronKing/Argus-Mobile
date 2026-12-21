@@ -7,6 +7,7 @@ import {
 } from '../sm2.ts';
 import { generateDynamicSchedule } from '../studyCycle.ts';
 import {
+  BANCAS_LIST,
   PAIN_POINT_OPTIONS,
   POPULAR_TARGETS,
   getPainPointMeta,
@@ -219,4 +220,11 @@ test('PAIN_POINT_OPTIONS and getPainPointMeta personalize onboarding antidotes a
   assert.ok(meta.paywallHeadline('FGV').includes('FGV'));
   assert.ok(meta.paywallSub('SEFAZ-SP', 4).includes('4h/dia'));
   assert.equal(getPainPointMeta(undefined).id, 'pegadinhas');
+});
+
+test('BANCAS_LIST synchronizes all 8 official Argus Web examination boards', () => {
+  assert.equal(BANCAS_LIST.length, 8);
+  assert.ok(BANCAS_LIST.includes('IBFC'));
+  assert.ok(BANCAS_LIST.includes('Instituto AOCP'));
+  assert.ok(BANCAS_LIST.includes('Quadrix'));
 });

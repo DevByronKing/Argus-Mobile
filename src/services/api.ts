@@ -7,6 +7,10 @@ import type {
   SessionResponse,
   SubscriptionPlan,
 } from '@/lib/types';
+import {
+  buildSafeMobileCheckoutUrl,
+  extractSafeAuthToken,
+} from '@/lib/planIntegrity';
 import { secureStorage } from './secureStorage';
 
 export const API_BASE_URL = (
@@ -49,13 +53,7 @@ export class ApiError extends Error {
 }
 
 export function extractAuthToken(payload: any): string | null {
-  if (!payload || typeof payload !== 'object') return null;
-  const token =
-    payload?.session?.accessToken ||
-    payload?.session?.access_token ||
-    payload?.token ||
-    null;
-  return typeof token === 'string' && token.length > 0 ? token : null;
+  return extractSafeAuthToken(payload);
 }
 
 async function apiFetch<T>(
@@ -465,7 +463,10 @@ export const supportApi = {
 };
 
 export const checkoutApi = {
-  getExternalCheckoutUrl(planId: SubscriptionPlan = 'lancamento'): string {
-    return `${API_BASE_URL}/?tab=pricing&plan=${encodeURIComponent(planId)}&source=mobile`;
+  getExternalCheckoutUrl(
+    planId: SubscriptionPlan = 'lancamento',
+    opts?: { email?: string; name?: string; targetExam?: string }
+  ): string {
+    return buildSafeMobileCheckoutUrl(API_BASE_URL, planId, opts);
   },
 };

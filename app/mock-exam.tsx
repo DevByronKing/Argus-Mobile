@@ -130,7 +130,7 @@ export default function MockExamScreen() {
     let mounted = true;
     (async () => {
       try {
-        const res = await questionsApi.fetchQuestions({ limit: 500 });
+        const res = await questionsApi.fetchQuestions({ limit: 2500 });
         if (!mounted) return;
         if (res.source === 'api' && res.questions.length > 0) {
           setLiveExams(buildLiveSupabaseExams(res.questions));

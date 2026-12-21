@@ -13,8 +13,8 @@ interface GoogleAIEngineBadgeProps {
  * Selo oficial do motor cognitivo — paridade exata com `GoogleAIEngineBadge.tsx` do Argus Web.
  */
 export function GoogleAIEngineBadge({
-  variant = 'hero',
-  modelName = 'Gemini 4 Carbon',
+  variant = 'compact',
+  modelName = 'Gemini 4 Hydrogen',
   style,
 }: GoogleAIEngineBadgeProps) {
   const isCompact = variant === 'compact';
@@ -54,7 +54,7 @@ export function GoogleAIEngineBadge({
           style={[styles.modelText, isCompact && styles.modelTextCompact]}
           maxFontSizeMultiplier={1.15}
         >
-          {isCompact ? 'Carbon' : modelName}
+          {isCompact ? 'Gemini' : modelName}
         </Text>
       </View>
     </View>

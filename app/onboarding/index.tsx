@@ -283,7 +283,8 @@ export default function OnboardingScreen() {
 
   const careerLabel =
     CAREER_OPTIONS.find((c) => c.id === targetCareer)?.label || 'Carreira';
-  const isCinematicStep = step === 4;
+  // Mantém o tema atual do usuário (claro/escuro) sem piscar a tela inteira para preto na etapa 4
+  const isCinematicStep = false;
 
   const content = (
     <SafeAreaView style={styles.safe}>
@@ -523,7 +524,6 @@ export default function OnboardingScreen() {
                       }}
                       style={styles.careerCard}
                     >
-                      <Text style={styles.careerEmoji}>{career.emoji}</Text>
                       <Text
                         style={[
                           styles.careerLabel,
@@ -621,7 +621,6 @@ export default function OnboardingScreen() {
                       style={styles.examOption}
                     >
                       <View style={styles.examHeader}>
-                        <Text style={styles.examIcon}>{item.icon}</Text>
                         <View style={styles.flex1}>
                           <Text
                             style={[
@@ -777,21 +776,31 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {/* PASSO 4: GUARDIÃO COGNITIVO (OBSIDIAN) */}
+          {/* PASSO 4: GUARDIÃO COGNITIVO (SEM TROCAR O TEMA DA TELA) */}
           {step === 4 && (
             <View style={styles.section}>
-              <View style={styles.cinematicHead}>
-                <Text style={styles.cinematicTitle}>Guardião Cognitivo</Text>
-                <Text style={styles.cinematicSub}>
-                  Escolha seu aliado estratégico contra a banca {targetBanca}
-                </Text>
-              </View>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>
+                Escolha seu Guardião
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                Seu aliado visual de foco e constância contra a banca {targetBanca}.
+              </Text>
 
-              <GuardianCinematicStage
-                guardian={selectedGuardian}
-                isRecommended={recommendedGuardianId === selectedGuardian.id}
-                targetBanca={targetBanca}
-              />
+              <View style={styles.passportObsidianCard}>
+                <GuardianCinematicStage
+                  guardian={selectedGuardian}
+                  isRecommended={recommendedGuardianId === selectedGuardian.id}
+                  targetBanca={targetBanca}
+                />
+                <GuardianThumbDock
+                  selectedId={guardianId}
+                  recommendedId={recommendedGuardianId}
+                  onSelect={(id) => {
+                    haptics.tapLight();
+                    setGuardianId(id);
+                  }}
+                />
+              </View>
             </View>
           )}
 

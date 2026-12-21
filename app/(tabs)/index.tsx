@@ -23,9 +23,7 @@ import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { ArgusTopBar } from '@/components/ArgusTopBar';
 import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { HomeGuardianShowcase } from '@/components/HomeGuardianShowcase';
-import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import {
   calculateLevelProgress,
   evaluateAchievements,
@@ -160,27 +158,6 @@ export default function HomeTab() {
     },
   ];
 
-  const resolveMissionRoute = (actionTab?: string) => {
-    if (!actionTab) return;
-    if (actionTab === 'study' || actionTab === 'vademecum') {
-      router.push('/(tabs)/study');
-      return;
-    }
-    if (actionTab === 'questions' || actionTab === 'simulator') {
-      router.push('/simulator');
-      return;
-    }
-    if (actionTab === 'discursivas' || actionTab === 'discursive') {
-      router.push('/discursive');
-      return;
-    }
-    if (actionTab === 'flashcards') {
-      router.push('/flashcards');
-      return;
-    }
-    router.push(`/${actionTab}` as any);
-  };
-
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -206,8 +183,6 @@ export default function HomeTab() {
             onPressAchievements={() => router.push('/achievements')}
             onPressExamBanner={() => router.push('/(tabs)/study')}
           />
-
-          <GoogleAIEngineBadge variant="hero" />
 
           {/* KPIs de Alta Performance */}
           <View style={styles.metricsGrid}>
@@ -273,7 +248,7 @@ export default function HomeTab() {
                 {dueFlashcardsCount}
               </Text>
               <Text style={[styles.metricFoot, { color: colors.textMuted }]}>
-                vencem hoje (offline)
+                cartões para hoje
               </Text>
             </Card>
 
@@ -286,14 +261,14 @@ export default function HomeTab() {
                 <Text
                   style={[styles.metricTitle, { color: colors.textMuted }]}
                 >
-                  Modo Revanche
+                  Revanche
                 </Text>
               </View>
               <Text style={[styles.metricNum, { color: colors.accentRed }]}>
                 {pendingMistakesCount}
               </Text>
               <Text style={[styles.metricFoot, { color: colors.textMuted }]}>
-                pontos cegos ativos
+                erros p/ revisar
               </Text>
             </Card>
           </View>
@@ -309,14 +284,13 @@ export default function HomeTab() {
               <Text
                 style={[styles.sectionTitle, { color: colors.textPrimary }]}
               >
-                Os 4 Pilares da Aprovação
+                Acesso Rápido
               </Text>
             </View>
-            <Badge label="Ecossistema Argus" tone="brand" />
           </View>
 
           <View style={styles.quickGrid}>
-            {quickActions.map((item) => {
+            {quickActions.slice(0, 4).map((item) => {
               const Icon = item.icon;
               return (
                 <Card
@@ -344,70 +318,8 @@ export default function HomeTab() {
             })}
           </View>
 
-          <View style={styles.sectionHeader}>
-            <View style={styles.accentBarRow}>
-              <View
-                style={[
-                  styles.sectionBar,
-                  { backgroundColor: colors.accentGreen },
-                ]}
-              />
-              <Text
-                style={[styles.sectionTitle, { color: colors.textPrimary }]}
-              >
-                Missões Cognitivas de Hoje
-              </Text>
-            </View>
-            <Badge label="XP Diário" tone="green" />
-          </View>
-
-          <View style={styles.missionsList}>
-            {dailyMissions.map((mission) => {
-              const pct = Math.round((mission.current / mission.target) * 100);
-              return (
-                <Card
-                  key={mission.id}
-                  onPress={() => resolveMissionRoute(mission.actionTab)}
-                  style={styles.missionCard}
-                >
-                  <View style={styles.missionTop}>
-                    <Badge
-                      label={
-                        mission.completed
-                          ? 'CONCLUÍDA'
-                          : `+${mission.xpReward} XP`
-                      }
-                      tone={mission.completed ? 'green' : 'brand'}
-                    />
-                    <Text
-                      style={[
-                        styles.missionCounter,
-                        { color: colors.textMuted },
-                      ]}
-                    >
-                      {mission.current}/{mission.target}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.missionTitle,
-                      { color: colors.textPrimary },
-                    ]}
-                  >
-                    {mission.title}
-                  </Text>
-                  <ProgressBar
-                    value={pct}
-                    color={
-                      mission.completed
-                        ? colors.accentGreen
-                        : colors.accentPrimary
-                    }
-                    height={6}
-                  />
-                </Card>
-              );
-            })}
+          <View style={{ paddingTop: 4, alignItems: 'center', opacity: 0.82 }}>
+            <GoogleAIEngineBadge variant="compact" />
           </View>
         </ScrollView>
       </SafeAreaView>

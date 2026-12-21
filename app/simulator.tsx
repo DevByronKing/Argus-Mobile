@@ -78,7 +78,8 @@ export default function SimulatorScreen() {
       setLoading(true);
       const res = await questionsApi.fetchQuestions({
         banca: activeBanca,
-        limit: 25,
+        subject: subject || undefined,
+        limit: 120,
       });
       if (!mounted) return;
       const list =
@@ -576,7 +577,7 @@ export default function SimulatorScreen() {
                   >
                     {selectedOption?.isCorrect
                       ? '✓ Gabarito Confirmado!'
-                      : '✕ Distrator da Banca Detectado'}
+                      : '✕ Armadilha da Banca Detectada'}
                   </Text>
                   <Text
                     style={[styles.explainText, { color: colors.textPrimary }]}

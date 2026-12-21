@@ -67,6 +67,10 @@ interface StudyState {
   addFlashcardsBatch: (
     cards: Omit<Flashcard, 'id' | 'repetitions' | 'easeFactor' | 'intervalDays'>[]
   ) => void;
+  mergeRemoteStudyData: (payload: {
+    flashcards?: Flashcard[];
+    streakDays?: number;
+  }) => void;
 
   metrics: UserMetrics;
   recordQuestionResult: (
@@ -350,6 +354,23 @@ export const useStudyStore = create<StudyState>()(
           }));
           return {
             flashcards: [...created, ...state.flashcards],
+          };
+        }),
+
+      mergeRemoteStudyData: ({ flashcards: remoteCards, streakDays }) =>
+        set((state) => {
+          const map = new Map<string, Flashcard>();
+          (remoteCards || []).forEach((c) => map.set(c.id, c));
+          state.flashcards.forEach((c) => map.set(c.id, c));
+          return {
+            flashcards: Array.from(map.values()),
+            metrics: {
+              ...state.metrics,
+              streakDays:
+                typeof streakDays === 'number' && streakDays > 0
+                  ? Math.max(state.metrics.streakDays, streakDays)
+                  : state.metrics.streakDays,
+            },
           };
         }),
 

@@ -54,45 +54,45 @@ const PLANS: {
   {
     id: 'pro',
     name: 'Concurseiro PRO',
-    price: 'R$ 99/mês',
-    priceNote: 'cancele quando quiser',
+    price: 'R$ 49/mês',
+    priceNote: 'no plano anual • ou R$ 99/mês avulso',
     badge: 'COPILOTO COGNITIVO',
     tone: 'blue',
     features: [
-      'Até 3 editais simultâneos + Áudio Neural ElevenLabs',
+      '2.600+ questões comentadas nas 8 bancas + até 4 editais',
       '100 requisições IA/dia + 3 correções discursivas/mês',
     ],
   },
   {
     id: 'elite',
     name: 'Carreiras Elite',
-    price: 'R$ 189/mês',
-    priceNote: 'preparação completa de alto nível',
+    price: 'R$ 89/mês',
+    priceNote: 'no plano anual • ou R$ 189/mês avulso',
     badge: 'VIP ELITE',
     tone: 'brand',
     features: [
       'Editais ilimitados e Tutor IA sem limites',
-      'Correção discursiva com banca examinadora IA + Áudio Neural',
+      '20 correções discursivas/mês com banca examinadora IA + Áudio Neural',
     ],
   },
   {
     id: 'black',
     name: 'Black Vitalício',
     price: 'R$ 1.497',
-    priceNote: 'acesso vitalício até a nomeação',
+    priceNote: '12x de R$ 124,75 sem juros ou Pix • vitalício até a posse',
     badge: 'ATÉ A POSSE',
     tone: 'green',
     features: [
       'Tudo liberado até a sua nomeação no Diário Oficial',
-      'Suporte prioritário SLA 1h',
+      'Redações ilimitadas + Prova Oral IA + Suporte VIP',
     ],
   },
 ];
 
 const FACTUAL_PROOF_METRICS = [
+  { value: '2.600+', label: 'Questões • 8 bancas' },
   { value: '80/20', label: 'Edital focado' },
   { value: 'SM-2', label: 'Revisão científica' },
-  { value: 'IA 24h', label: 'Tutor & Discursiva' },
 ] as const;
 
 export default function UpgradeScreen() {
@@ -117,10 +117,19 @@ export default function UpgradeScreen() {
     [profile.mainPainPoint]
   );
 
+  const user = useAuthStore((s) => s.user);
+
   const openCheckout = async (planId: SubscriptionPlan) => {
     haptics.tapMedium();
-    const url = checkoutApi.getExternalCheckoutUrl(planId);
+    const url = checkoutApi.getExternalCheckoutUrl(planId, {
+      email: user?.email || profile.email,
+      name: user?.name || profile.name,
+      targetExam: profile.targetExamTitle,
+    });
     await WebBrowser.openBrowserAsync(url);
+    if (isAuthenticated) {
+      await refreshSession();
+    }
   };
 
   const handleContinueLimited = () => {
