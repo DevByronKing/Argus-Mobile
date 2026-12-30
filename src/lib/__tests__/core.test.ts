@@ -228,3 +228,26 @@ test('BANCAS_LIST synchronizes all 8 official Argus Web examination boards', () 
   assert.ok(BANCAS_LIST.includes('Instituto AOCP'));
   assert.ok(BANCAS_LIST.includes('Quadrix'));
 });
+
+test('freeQuota enforces tasting limits for free users and unlocks for paid plans', async () => {
+  const {
+    FREE_QUOTA_LIMITS,
+    getRemainingFreeQuota,
+    isFreeQuotaExhausted,
+    getQuotaExhaustedReason,
+  } = await import('../freeQuota.ts');
+
+  assert.equal(
+    getRemainingFreeQuota({ questions: 3, copilot: 0, diagnosis: 0 }, 'questions', false),
+    FREE_QUOTA_LIMITS.questions - 3,
+  );
+  assert.equal(
+    isFreeQuotaExhausted({ questions: FREE_QUOTA_LIMITS.questions, copilot: 0, diagnosis: 0 }, 'questions', false),
+    true,
+  );
+  assert.equal(
+    isFreeQuotaExhausted({ questions: 99, copilot: 99, diagnosis: 99 }, 'copilot', true),
+    false,
+  );
+  assert.ok(getQuotaExhaustedReason('diagnosis').includes(String(FREE_QUOTA_LIMITS.diagnosis)));
+});

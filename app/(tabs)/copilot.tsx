@@ -27,6 +27,10 @@ import { FormattedText, stripMarkdown } from '@/components/FormattedText';
 import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { Badge } from '@/components/ui/Badge';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import {
+  getRemainingFreeQuota,
+  isFreeQuotaExhausted,
+} from '@/lib/freeQuota';
 import type { CopilotMessage } from '@/lib/types';
 import { generateUuidV4 } from '@/lib/uuid';
 import { aiApi } from '@/services/api';
@@ -41,11 +45,20 @@ export default function CopilotTab() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profile = useAuthStore((s) => s.studentProfile);
+  const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const activeExam = useStudyStore((s) => s.activeExam);
   const messages = useStudyStore((s) => s.copilotMessages);
   const addCopilotMessage = useStudyStore((s) => s.addCopilotMessage);
   const clearCopilotMessages = useStudyStore((s) => s.clearCopilotMessages);
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
+  const freeQuotaUsage = useStudyStore((s) => s.freeQuotaUsage);
+  const incrementFreeQuota = useStudyStore((s) => s.incrementFreeQuota);
+
+  const remainingFreeCopilot = getRemainingFreeQuota(
+    freeQuotaUsage,
+    'copilot',
+    hasActivePlan
+  );
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -73,9 +86,18 @@ export default function CopilotTab() {
     const query = (textToSend ?? input).trim();
     if (!query || sending) return;
 
+    if (isFreeQuotaExhausted(freeQuotaUsage, 'copilot', hasActivePlan)) {
+      haptics.notifyWarning();
+      router.push('/upgrade?source=quota&feature=copilot');
+      return;
+    }
+
     haptics.tapLight();
     setLastFailedQuery(null);
     if (!textToSend) setInput('');
+    if (!hasActivePlan) {
+      incrementFreeQuota('copilot');
+    }
 
     const userMsg: CopilotMessage = {
       id: `u-${generateUuidV4()}`,
@@ -183,7 +205,11 @@ export default function CopilotTab() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScreenHeader
           title="Tutor IA"
-          subtitle={`Especialista ${activeExam.banca} • Argus`}
+          subtitle={
+            !hasActivePlan
+              ? `Especialista ${activeExam.banca} • ${remainingFreeCopilot} consultas grátis`
+              : `Especialista ${activeExam.banca} • Argus`
+          }
           rightSlot={
             messages.length > 0 ? (
               <Pressable

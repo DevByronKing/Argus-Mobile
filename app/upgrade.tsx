@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -19,10 +19,15 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import {
+  getQuotaExhaustedReason,
+  type FreeQuotaFeature,
+} from '@/lib/freeQuota';
 import { getPainPointMeta } from '@/lib/onboardingCatalog';
 import type { SubscriptionPlan } from '@/lib/types';
 import { checkoutApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
+import { iapService, isNativeIapAvailable } from '@/services/iap';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ARGUS_BRAND } from '@/theme/brand';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
@@ -97,9 +102,10 @@ const FACTUAL_PROOF_METRICS = [
 
 export default function UpgradeScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ source?: string }>();
+  const params = useLocalSearchParams<{ source?: string; feature?: string }>();
   const { colors } = useAppTheme();
 
+  const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isRefreshingSession = useAuthStore((s) => s.isRefreshingSession);
   const refreshSession = useAuthStore((s) => s.refreshSession);
@@ -107,7 +113,21 @@ export default function UpgradeScreen() {
   const subscriptionTier = useAuthStore((s) => s.subscriptionTier);
   const profile = useAuthStore((s) => s.studentProfile);
 
+  const [purchasingPlan, setPurchasingPlan] =
+    useState<SubscriptionPlan | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [billingNotice, setBillingNotice] = useState<string | null>(null);
+
   const isFromOnboarding = params.source === 'onboarding';
+  const quotaFeature: FreeQuotaFeature | null =
+    params.source === 'quota' &&
+    (params.feature === 'questions' ||
+      params.feature === 'copilot' ||
+      params.feature === 'diagnosis')
+      ? params.feature
+      : null;
+
+  const nativeIapReady = isNativeIapAvailable();
   const targetBanca = profile.targetBanca || 'FGV';
   const targetExam = profile.targetExamTitle || 'seu concurso alvo';
   const dailyHours = profile.dailyHoursGoal || 4;
@@ -117,18 +137,53 @@ export default function UpgradeScreen() {
     [profile.mainPainPoint]
   );
 
-  const user = useAuthStore((s) => s.user);
-
-  const openCheckout = async (planId: SubscriptionPlan) => {
+  const handleSelectPlan = async (planId: SubscriptionPlan) => {
+    if (purchasingPlan || restoring) return;
     haptics.tapMedium();
-    const url = checkoutApi.getExternalCheckoutUrl(planId, {
-      email: user?.email || profile.email,
-      name: user?.name || profile.name,
-      targetExam: profile.targetExamTitle,
-    });
-    await WebBrowser.openBrowserAsync(url);
-    if (isAuthenticated) {
+    setBillingNotice(null);
+    setPurchasingPlan(planId);
+
+    try {
+      const iapRes = await iapService.purchasePlan(planId, user?.id);
+      if (iapRes.ok) {
+        setBillingNotice(iapRes.message);
+        await refreshSession();
+        haptics.notifySuccess();
+        return;
+      }
+
+      if (iapRes.cancelled) {
+        return;
+      }
+
+      if (iapRes.fallbackToWeb) {
+        const url = checkoutApi.getExternalCheckoutUrl(planId, {
+          email: user?.email || profile.email,
+          name: user?.name || profile.name,
+          targetExam: profile.targetExamTitle,
+        });
+        await WebBrowser.openBrowserAsync(url);
+        return;
+      }
+
+      setBillingNotice(iapRes.message);
+    } finally {
+      setPurchasingPlan(null);
+    }
+  };
+
+  const handleRestoreOrSync = async () => {
+    if (restoring || isRefreshingSession) return;
+    haptics.tapLight();
+    setRestoring(true);
+    setBillingNotice(null);
+    try {
+      const res = await iapService.restorePurchases(user?.id);
       await refreshSession();
+      setBillingNotice(res.message);
+      if (res.ok) haptics.notifySuccess();
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -165,7 +220,11 @@ export default function UpgradeScreen() {
         ) : (
           <ScreenHeader
             title="Planos & Preços"
-            subtitle="Checkout oficial seguro no portal web"
+            subtitle={
+              nativeIapReady
+                ? 'Assinatura nativa App Store / Google Play'
+                : 'Checkout oficial seguro Argus'
+            }
             showBack
           />
         )}
@@ -174,6 +233,15 @@ export default function UpgradeScreen() {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
         >
+          {quotaFeature ? (
+            <Card active style={styles.infoCard}>
+              <Badge label="DEGUSTAÇÃO CONCLUÍDA" tone="amber" hasDot />
+              <Text style={[styles.infoSub, { color: colors.textPrimary }]}>
+                {getQuotaExhaustedReason(quotaFeature)}
+              </Text>
+            </Card>
+          ) : null}
+
           {/* HERO PERSONALIZADO PELA DOR DECLARADA NO ONBOARDING */}
           <View style={styles.obsidianHero}>
             <View style={styles.heroTopRow}>
@@ -216,27 +284,34 @@ export default function UpgradeScreen() {
             </View>
           </View>
 
-          {/* TRANSPARÊNCIA BRASIL: PIX SEM CARTÃO SURPRESA + VALIDAÇÃO */}
+          {/* TRANSPARÊNCIA + RESTAURAR COMPRAS (EXIGÊNCIA APPLE/GOOGLE) */}
           <Card active style={styles.infoCard}>
             <View style={styles.rowGap}>
               <ShieldCheck size={19} color={colors.accentGreen} />
               <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>
                 {hasActivePlan
                   ? `Plano atual: ${subscriptionTier.toUpperCase()}`
-                  : 'Pix único sem assinatura surpresa no cartão'}
+                  : nativeIapReady
+                    ? 'Compra protegida pela App Store / Google Play'
+                    : 'Pix único sem assinatura surpresa no cartão'}
               </Text>
             </View>
             <Text style={[styles.infoSub, { color: colors.textSecondary }]}>
-              {hasActivePlan
-                ? 'Seu plano já está sincronizado com esta conta Argus.'
-                : 'Pagamento seguro no portal oficial. Após concluir, toque abaixo para liberar o acesso imediatamente.'}
+              {billingNotice ||
+                (hasActivePlan
+                  ? 'Seu plano já está sincronizado com esta conta Argus.'
+                  : 'Já assinou ou comprou no portal? Toque abaixo para restaurar suas compras e validar seu plano.')}
             </Text>
             <Button
-              title="Já paguei • Validar Plano Agora"
+              title={
+                nativeIapReady
+                  ? 'Restaurar Compras / Validar Plano'
+                  : 'Já paguei • Validar Plano Agora'
+              }
               variant="secondary"
               compact
-              loading={isRefreshingSession}
-              onPress={() => refreshSession()}
+              loading={restoring || isRefreshingSession}
+              onPress={handleRestoreOrSync}
               icon={<RefreshCw size={15} color={colors.textPrimary} />}
             />
           </Card>
@@ -297,7 +372,9 @@ export default function UpgradeScreen() {
               <Button
                 title={`Desbloquear ${plan.name}`}
                 variant={plan.recommended ? 'primary' : 'secondary'}
-                onPress={() => openCheckout(plan.id)}
+                loading={purchasingPlan === plan.id}
+                disabled={Boolean(purchasingPlan && purchasingPlan !== plan.id)}
+                onPress={() => handleSelectPlan(plan.id)}
                 icon={
                   <ExternalLink
                     size={16}

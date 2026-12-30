@@ -8,6 +8,11 @@ import {
   INITIAL_METRICS,
 } from '@/lib/data/initialData';
 import { INITIAL_MISTAKES } from '@/lib/data/mockExams';
+import {
+  INITIAL_FREE_QUOTA_USAGE,
+  type FreeQuotaFeature,
+  type FreeQuotaUsage,
+} from '@/lib/freeQuota';
 import { calculateNextReview, type SM2Quality } from '@/lib/sm2';
 import {
   computeTopicStatus,
@@ -115,6 +120,9 @@ interface StudyState {
 
   lastCloudSyncAt: string | null;
   setLastCloudSyncAt: (iso: string) => void;
+
+  freeQuotaUsage: FreeQuotaUsage;
+  incrementFreeQuota: (feature: FreeQuotaFeature) => void;
 
   resetAllLocalData: () => Promise<void>;
 }
@@ -569,6 +577,17 @@ export const useStudyStore = create<StudyState>()(
       lastCloudSyncAt: null,
       setLastCloudSyncAt: (iso) => set({ lastCloudSyncAt: iso }),
 
+      freeQuotaUsage: INITIAL_FREE_QUOTA_USAGE,
+      incrementFreeQuota: (feature) =>
+        set((state) => ({
+          freeQuotaUsage: {
+            ...(state.freeQuotaUsage || INITIAL_FREE_QUOTA_USAGE),
+            [feature]:
+              ((state.freeQuotaUsage || INITIAL_FREE_QUOTA_USAGE)[feature] || 0) +
+              1,
+          },
+        })),
+
       resetAllLocalData: async () => {
         setHapticsEnabledFlag(false);
         set({
@@ -594,6 +613,7 @@ export const useStudyStore = create<StudyState>()(
           hapticsEnabled: false,
           biometricLockEnabled: false,
           lastCloudSyncAt: null,
+          freeQuotaUsage: INITIAL_FREE_QUOTA_USAGE,
         });
         await AsyncStorage.removeItem('argus-mobile-study-storage').catch(
           () => {}

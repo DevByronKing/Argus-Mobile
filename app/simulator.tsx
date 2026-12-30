@@ -24,6 +24,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import {
+  getRemainingFreeQuota,
+  isFreeQuotaExhausted,
+} from '@/lib/freeQuota';
 import { ALL_OFFICIAL_QUESTIONS } from '@/lib/questions';
 import type { Question } from '@/lib/types';
 import {
@@ -32,6 +36,7 @@ import {
   type LegalDiagnosticResponse,
 } from '@/services/api';
 import { haptics } from '@/services/haptics';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
@@ -44,11 +49,20 @@ export default function SimulatorScreen() {
   }>();
   const activeBanca = banca || 'Todas';
 
+  const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const recordQuestionResult = useStudyStore((s) => s.recordQuestionResult);
   const recordTopicAttempt = useStudyStore((s) => s.recordTopicAttempt);
   const addMistake = useStudyStore((s) => s.addMistake);
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const setCachedQuestions = useStudyStore((s) => s.setCachedQuestions);
+  const freeQuotaUsage = useStudyStore((s) => s.freeQuotaUsage);
+  const incrementFreeQuota = useStudyStore((s) => s.incrementFreeQuota);
+
+  const remainingFreeQuestions = getRemainingFreeQuota(
+    freeQuotaUsage,
+    'questions',
+    hasActivePlan
+  );
 
   const [questions, setQuestions] = useState<Question[]>([]);
   const [subjectFilter, setSubjectFilter] = useState<string>('Todas');
@@ -172,6 +186,16 @@ export default function SimulatorScreen() {
   const confirmAnswer = () => {
     if (!currentQuestion || !selectedOption || revealed) return;
 
+    if (isFreeQuotaExhausted(freeQuotaUsage, 'questions', hasActivePlan)) {
+      haptics.notifyWarning();
+      router.push('/upgrade?source=quota&feature=questions');
+      return;
+    }
+
+    if (!hasActivePlan) {
+      incrementFreeQuota('questions');
+    }
+
     const isCorrect = selectedOption.isCorrect;
     setRevealed(true);
     recordTopicAttempt(
@@ -224,6 +248,13 @@ export default function SimulatorScreen() {
 
   const handleGenerateDiagnosis = async () => {
     if (!currentQuestion || !selectedOption) return;
+
+    if (isFreeQuotaExhausted(freeQuotaUsage, 'diagnosis', hasActivePlan)) {
+      haptics.notifyWarning();
+      router.push('/upgrade?source=quota&feature=diagnosis');
+      return;
+    }
+
     setDiagLoading(true);
     setDiagError(null);
     setRequiresUpgrade(false);
@@ -241,6 +272,9 @@ export default function SimulatorScreen() {
         knownExplanation: currentQuestion.explanation,
         knownTrap: currentQuestion.cognitiveAnalysis?.commonTrap,
       });
+      if (!hasActivePlan) {
+        incrementFreeQuota('diagnosis');
+      }
       setDiagnosis(result);
       haptics.notifySuccess();
     } catch (err: any) {
@@ -283,7 +317,7 @@ export default function SimulatorScreen() {
           title={`Simulador • ${activeBanca}`}
           subtitle={
             currentQuestion
-              ? `Questão ${safeIdx + 1} de ${filteredQuestions.length} • ${sourceTag === 'api' ? 'Online' : 'Cache Offline'}`
+              ? `Questão ${safeIdx + 1} de ${filteredQuestions.length}${!hasActivePlan ? ` • ${remainingFreeQuestions} grátis` : ` • ${sourceTag === 'api' ? 'Online' : 'Cache Offline'}`}`
               : 'Carregando lote...'
           }
           showBack
