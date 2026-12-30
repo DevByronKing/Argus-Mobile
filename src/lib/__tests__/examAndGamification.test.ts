@@ -184,7 +184,7 @@ test('psychometrics and smart summaries catalogs are populated and valid', () =>
 });
 
 test('MOCK_FULL_EXAMS enforces strict per-institution question purity and honest non-official labeling', () => {
-  assert.equal(MOCK_FULL_EXAMS.length, 9);
+  assert.equal(MOCK_FULL_EXAMS.length, 15);
 
   const checkInst = (id: string, predicate: (instLower: string) => boolean) => {
     const exam = MOCK_FULL_EXAMS.find((e) => e.id === id);
@@ -209,6 +209,12 @@ test('MOCK_FULL_EXAMS enforces strict per-institution question purity and honest
   checkInst('sim-trt-fcc', (inst) => inst.includes('trt'));
   checkInst('sim-caixa-cesgranrio', (inst) => inst.includes('caixa'));
   checkInst('sim-bb-cesgranrio', (inst) => inst.includes('banco do brasil'));
+  checkInst('sim-bacen-auditor-p1-fgv', (inst) => inst === 'bacen auditor' || inst === 'bacen auditor p1');
+  checkInst('sim-bacen-auditor-p2-fgv', (inst) => inst === 'bacen auditor' || inst === 'bacen auditor p2');
+  checkInst('sim-bacen-auditor-p3-fgv', (inst) => inst === 'bacen auditor' || inst === 'bacen auditor p3');
+  checkInst('sim-bacen-auditor-p4-fgv', (inst) => inst === 'bacen auditor' || inst === 'bacen auditor p4');
+  checkInst('sim-bacen-tecnico-fgv', (inst) => inst === 'bacen técnico' || inst === 'bacen tecnico');
+  checkInst('sim-bacen-procurador-cebraspe', (inst) => inst === 'bacen procurador');
 });
 
 test('buildLiveSupabaseExams groups real Supabase questions by banca and institution', () => {

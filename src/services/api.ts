@@ -235,6 +235,7 @@ export const questionsApi = {
   async fetchQuestions(params: {
     banca?: string;
     subject?: string;
+    institution?: string;
     limit?: number;
   } = {}): Promise<{ questions: Question[]; source: 'api' | 'offline' }> {
     const query = new URLSearchParams();
@@ -244,7 +245,45 @@ export const questionsApi = {
     if (params.subject && params.subject !== 'Todas') {
       query.set('subject', params.subject);
     }
-    query.set('limit', String(params.limit || 10));
+    const limit = params.limit || 10;
+    query.set('limit', String(limit));
+
+    const matchLocal = () => {
+      let pool = [...ALL_OFFICIAL_QUESTIONS];
+      if (params.banca && params.banca !== 'Todas') {
+        const b = params.banca.toLowerCase();
+        pool = pool.filter((q) => q.banca.toLowerCase() === b);
+      }
+      if (params.institution && params.institution.trim()) {
+        const needles = params.institution
+          .toLowerCase()
+          .split('|')
+          .map((n) => n.trim())
+          .filter(Boolean);
+        pool = pool.filter((q) => {
+          const inst = (q.institution || '').toLowerCase();
+          return needles.some((needle) => inst === needle || inst.includes(needle));
+        });
+      }
+      if (params.subject && params.subject !== 'Todas') {
+        const s = params.subject.toLowerCase();
+        const bySub = pool.filter((q) =>
+          q.subjectName.toLowerCase().includes(s)
+        );
+        if (bySub.length > 0) pool = bySub;
+      }
+      return pool;
+    };
+
+    const curatedLocal = matchLocal();
+    if (params.institution) {
+      if (curatedLocal.length > 0) {
+        return {
+          questions: curatedLocal.slice(0, limit),
+          source: 'offline',
+        };
+      }
+    }
 
     try {
       const data = await apiFetch<{ success: boolean; questions?: Question[] }>(
@@ -258,19 +297,8 @@ export const questionsApi = {
       // Fallback offline garantido
     }
 
-    let filtered = [...ALL_OFFICIAL_QUESTIONS];
-    if (params.banca && params.banca !== 'Todas') {
-      const b = params.banca.toLowerCase();
-      filtered = filtered.filter((q) => q.banca.toLowerCase() === b);
-    }
-    if (params.subject && params.subject !== 'Todas') {
-      const s = params.subject.toLowerCase();
-      filtered = filtered.filter((q) =>
-        q.subjectName.toLowerCase().includes(s)
-      );
-    }
     return {
-      questions: filtered.slice(0, params.limit || 10),
+      questions: curatedLocal.slice(0, limit),
       source: 'offline',
     };
   },

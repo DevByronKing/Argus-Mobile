@@ -139,6 +139,8 @@ export default function RootLayout() {
         <Stack.Screen name="achievements" />
         <Stack.Screen name="radar" />
         <Stack.Screen name="analytics" />
+        <Stack.Screen name="guided-plan" />
+        <Stack.Screen name="exam-stages" />
         <Stack.Screen name="support" />
         <Stack.Screen name="upgrade" options={{ presentation: 'modal' }} />
       </Stack>

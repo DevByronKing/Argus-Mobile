@@ -1,16 +1,33 @@
 import type { Question } from '../types';
-import { CEBRASPE_QUESTIONS } from './cebraspeQuestions.ts';
+import { CEBRASPE_QUESTIONS as BASE_CEBRASPE_QUESTIONS } from './cebraspeQuestions.ts';
 import { CESGRANRIO_QUESTIONS } from './cesgranrioQuestions.ts';
 import { FCC_QUESTIONS } from './fccQuestions.ts';
-import { FGV_QUESTIONS } from './fgvQuestions.ts';
+import { FGV_QUESTIONS as BASE_FGV_QUESTIONS } from './fgvQuestions.ts';
+import {
+  BACEN_2027_FGV_QUESTIONS,
+  BACEN_PROCURADOR_2027_QUESTIONS,
+  PRF_2027_QUESTIONS,
+} from './prfBacenQuestions.ts';
 import { VUNESP_QUESTIONS } from './vunespQuestions.ts';
 
+export const CEBRASPE_QUESTIONS: Question[] = [
+  ...BASE_CEBRASPE_QUESTIONS,
+  ...PRF_2027_QUESTIONS,
+  ...BACEN_PROCURADOR_2027_QUESTIONS,
+];
+
+export const FGV_QUESTIONS: Question[] = [
+  ...BASE_FGV_QUESTIONS,
+  ...BACEN_2027_FGV_QUESTIONS,
+];
+
 export {
-  CEBRASPE_QUESTIONS,
-  FGV_QUESTIONS,
   FCC_QUESTIONS,
   VUNESP_QUESTIONS,
   CESGRANRIO_QUESTIONS,
+  PRF_2027_QUESTIONS,
+  BACEN_2027_FGV_QUESTIONS,
+  BACEN_PROCURADOR_2027_QUESTIONS,
 };
 
 export const ALL_OFFICIAL_QUESTIONS: Question[] = [

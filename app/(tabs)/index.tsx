@@ -8,8 +8,10 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Activity,
   Award,
   BookOpen,
+  Compass,
   Crosshair,
   Feather,
   Flame,
@@ -155,6 +157,22 @@ export default function HomeTab() {
       color: colors.accentAmber,
       bg: colors.accentAmberSoft,
       route: '/achievements',
+    },
+    {
+      title: 'Trilha Guiada',
+      sub: '4 fases • PRF & BACEN 2027',
+      icon: Compass,
+      color: colors.accentCyan,
+      bg: colors.accentCyanSoft,
+      route: '/guided-plan',
+    },
+    {
+      title: 'TAF & Etapas',
+      sub: 'Índices PRF + Checklist BACEN',
+      icon: Activity,
+      color: colors.accentRed,
+      bg: colors.accentRedSoft,
+      route: '/exam-stages',
     },
   ];
 

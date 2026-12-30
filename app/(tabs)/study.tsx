@@ -40,6 +40,7 @@ import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { useNeuralAudioPlayer } from '@/hooks/useNeuralAudioPlayer';
 import { INITIAL_EXAMS, INITIAL_VADE_MECUM, TRAP_CHALLENGES } from '@/lib/data/initialData';
+import { PRF_BACEN_2027_EXAMS } from '@/lib/data/prfBacenEditais';
 import {
   STUDY_CYCLE_METHODS,
   generateDynamicSchedule,
@@ -437,6 +438,73 @@ export default function StudyTab() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {segment === 'edital' && (
             <View style={styles.listGap}>
+              <Card style={{ padding: 12, gap: 8 }}>
+                <View style={styles.rowBetween}>
+                  <Text
+                    style={{
+                      fontFamily: fonts.bold,
+                      fontSize: 11,
+                      color: colors.textSecondary,
+                      letterSpacing: 0.4,
+                    }}
+                  >
+                    FOCO 2027 • PRF & BACEN (TODOS OS CARGOS)
+                  </Text>
+                  <Badge label="7 Editais" tone="cyan" />
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6 }}
+                >
+                  {PRF_BACEN_2027_EXAMS.map((ex) => {
+                    const active = activeExam.id === ex.id;
+                    const shortLabel = ex.id.includes('prf')
+                      ? 'PRF 2027'
+                      : ex.id.includes('p1')
+                        ? 'BACEN P1'
+                        : ex.id.includes('p2')
+                          ? 'BACEN P2'
+                          : ex.id.includes('p3')
+                            ? 'BACEN P3'
+                            : ex.id.includes('p4')
+                              ? 'BACEN P4'
+                              : ex.id.includes('tecnico')
+                                ? 'BACEN Técnico'
+                                : 'BACEN Proc.';
+                    return (
+                      <Pressable
+                        key={ex.id}
+                        onPress={() => {
+                          haptics.tapLight();
+                          setActiveExam(ex);
+                        }}
+                        style={[
+                          styles.cycleChip,
+                          {
+                            backgroundColor: active
+                              ? colors.accentPrimary
+                              : colors.bgElevated,
+                            borderColor: active
+                              ? colors.accentPrimary
+                              : colors.borderStrong,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.cycleChipText,
+                            { color: active ? '#FFFFFF' : colors.textPrimary },
+                          ]}
+                        >
+                          {shortLabel}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </Card>
+
               <Card elevated style={styles.principalCard}>
                 <View style={styles.rowBetween}>
                   <Badge label="EDITAL PRINCIPAL ATIVO" tone="brand" hasDot />
@@ -561,6 +629,38 @@ export default function StudyTab() {
 
           {segment === 'plano' && (
             <View style={styles.listGap}>
+              <Card hero style={{ padding: 14, gap: 10 }}>
+                <View style={styles.rowBetween}>
+                  <Badge label="TRILHA GUIADA • 4 FASES" tone="cyan" hasDot />
+                  <Badge label={activeExam.banca} tone="blue" />
+                </View>
+                <Text
+                  style={[styles.cycleTitle, { color: colors.textPrimary }]}
+                >
+                  Base → Aprofundamento → Revisão → Reta Final
+                </Text>
+                <Text
+                  style={[styles.cycleDesc, { color: colors.textSecondary }]}
+                >
+                  Veja metas semanais, contagem regressiva, regras de corte oficiais e o checklist completo de preparação para {activeExam.title}.
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button
+                    title="Abrir Trilha Guiada"
+                    compact
+                    style={{ flex: 1 }}
+                    onPress={() => router.push('/guided-plan')}
+                  />
+                  <Button
+                    title="TAF & Etapas"
+                    variant="secondary"
+                    compact
+                    style={{ flex: 1 }}
+                    onPress={() => router.push('/exam-stages')}
+                  />
+                </View>
+              </Card>
+
               <Card elevated style={styles.cycleCard}>
                 <Text
                   style={[styles.cycleTitle, { color: colors.textPrimary }]}

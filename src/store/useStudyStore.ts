@@ -124,6 +124,30 @@ interface StudyState {
   freeQuotaUsage: FreeQuotaUsage;
   incrementFreeQuota: (feature: FreeQuotaFeature) => void;
 
+  completedGuidedMilestones: string[];
+  toggleGuidedMilestone: (id: string) => void;
+
+  completedStageItems: string[];
+  toggleStageItem: (id: string) => void;
+
+  lastTafRecord: {
+    sex: 'M' | 'F';
+    barraFixa: number;
+    shuttleRunSeconds: number;
+    impulsaoHorizontalMeters: number;
+    abdominalReps: number;
+    corrida12MinMeters: number;
+    updatedAt: string;
+  } | null;
+  saveTafRecord: (rec: {
+    sex: 'M' | 'F';
+    barraFixa: number;
+    shuttleRunSeconds: number;
+    impulsaoHorizontalMeters: number;
+    abdominalReps: number;
+    corrida12MinMeters: number;
+  }) => void;
+
   resetAllLocalData: () => Promise<void>;
 }
 
@@ -588,6 +612,39 @@ export const useStudyStore = create<StudyState>()(
           },
         })),
 
+      completedGuidedMilestones: [],
+      toggleGuidedMilestone: (id) =>
+        set((state) => {
+          const list = state.completedGuidedMilestones || [];
+          const exists = list.includes(id);
+          return {
+            completedGuidedMilestones: exists
+              ? list.filter((item) => item !== id)
+              : [...list, id],
+          };
+        }),
+
+      completedStageItems: [],
+      toggleStageItem: (id) =>
+        set((state) => {
+          const list = state.completedStageItems || [];
+          const exists = list.includes(id);
+          return {
+            completedStageItems: exists
+              ? list.filter((item) => item !== id)
+              : [...list, id],
+          };
+        }),
+
+      lastTafRecord: null,
+      saveTafRecord: (rec) =>
+        set({
+          lastTafRecord: {
+            ...rec,
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+
       resetAllLocalData: async () => {
         setHapticsEnabledFlag(false);
         set({
@@ -614,6 +671,9 @@ export const useStudyStore = create<StudyState>()(
           biometricLockEnabled: false,
           lastCloudSyncAt: null,
           freeQuotaUsage: INITIAL_FREE_QUOTA_USAGE,
+          completedGuidedMilestones: [],
+          completedStageItems: [],
+          lastTafRecord: null,
         });
         await AsyncStorage.removeItem('argus-mobile-study-storage').catch(
           () => {}
@@ -625,6 +685,15 @@ export const useStudyStore = create<StudyState>()(
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
         setHapticsEnabledFlag(Boolean(state?.hapticsEnabled));
+        if (state && Array.isArray(state.flashcards)) {
+          const existingIds = new Set(state.flashcards.map((c) => c.id));
+          const missing = INITIAL_FLASHCARDS.filter((c) => !existingIds.has(c.id));
+          if (missing.length > 0) {
+            useStudyStore.setState({
+              flashcards: [...state.flashcards, ...missing],
+            });
+          }
+        }
       },
     }
   )

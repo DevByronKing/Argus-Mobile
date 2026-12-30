@@ -30,18 +30,35 @@ import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 export default function DiscursiveScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const activeExam = useStudyStore((s) => s.activeExam);
   const addDiscursiveSubmission = useStudyStore(
     (s) => s.addDiscursiveSubmission
   );
 
+  const orderedPrompts = useMemo(() => {
+    const id = (activeExam?.id || '').toLowerCase();
+    const score = (pId: string) => {
+      if (id.includes('prf') && pId.includes('prf')) return 10;
+      if (id.includes('bacen-auditor-p1') && pId.includes('bacen-p1')) return 10;
+      if (id.includes('bacen-auditor-p2') && pId.includes('bacen-p2')) return 10;
+      if (id.includes('bacen-auditor-p3') && pId.includes('bacen-p3')) return 10;
+      if (id.includes('bacen-auditor-p4') && pId.includes('bacen-p4')) return 10;
+      if (id.includes('bacen-tecnico') && pId.includes('bacen-tecnico')) return 10;
+      if (id.includes('bacen-procurador') && pId.includes('bacen-procurador')) return 10;
+      if (id.includes('bacen') && pId.includes('bacen')) return 5;
+      return 0;
+    };
+    return [...MOCK_DISCURSIVE_PROMPTS].sort((a, b) => score(b.id) - score(a.id));
+  }, [activeExam?.id]);
+
   const [selectedPromptId, setSelectedPromptId] = useState(
-    MOCK_DISCURSIVE_PROMPTS[0].id
+    orderedPrompts[0].id
   );
   const prompt = useMemo(
     () =>
-      MOCK_DISCURSIVE_PROMPTS.find((p) => p.id === selectedPromptId) ||
-      MOCK_DISCURSIVE_PROMPTS[0],
-    [selectedPromptId]
+      orderedPrompts.find((p) => p.id === selectedPromptId) ||
+      orderedPrompts[0],
+    [orderedPrompts, selectedPromptId]
   );
 
   const [essayText, setEssayText] = useState(prompt.suggestedDraft || '');
@@ -61,7 +78,7 @@ export default function DiscursiveScreen() {
   const handleSelectPrompt = (id: string) => {
     haptics.tapLight();
     setSelectedPromptId(id);
-    const next = MOCK_DISCURSIVE_PROMPTS.find((p) => p.id === id);
+    const next = orderedPrompts.find((p) => p.id === id);
     setEssayText(next?.suggestedDraft || '');
     setEvaluation(null);
     setError(null);
@@ -134,7 +151,7 @@ export default function DiscursiveScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.promptTabs}
             >
-              {MOCK_DISCURSIVE_PROMPTS.map((p) => {
+              {orderedPrompts.map((p) => {
                 const active = p.id === prompt.id;
                 return (
                   <Pressable

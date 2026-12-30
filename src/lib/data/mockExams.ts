@@ -44,7 +44,38 @@ const oabQuestions = filterByInstitution(
 const prfQuestions = filterByInstitution(
   CEBRASPE_QUESTIONS,
   (inst) => inst === 'prf' || inst.includes('rodoviária federal') || inst.includes('rodoviaria federal'),
-  8
+  30
+);
+const bacenAuditorCommon = filterByInstitution(
+  FGV_QUESTIONS,
+  (inst) => inst === 'bacen auditor',
+  12
+);
+const bacenP1Questions = [
+  ...bacenAuditorCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'bacen auditor p1', 12),
+];
+const bacenP2Questions = [
+  ...bacenAuditorCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'bacen auditor p2', 12),
+];
+const bacenP3Questions = [
+  ...bacenAuditorCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'bacen auditor p3', 12),
+];
+const bacenP4Questions = [
+  ...bacenAuditorCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'bacen auditor p4', 12),
+];
+const bacenTecnicoQuestions = filterByInstitution(
+  FGV_QUESTIONS,
+  (inst) => inst === 'bacen técnico' || inst === 'bacen tecnico',
+  12
+);
+const bacenProcuradorQuestions = filterByInstitution(
+  CEBRASPE_QUESTIONS,
+  (inst) => inst === 'bacen procurador',
+  12
 );
 const inssQuestions = filterByInstitution(
   CEBRASPE_QUESTIONS,
@@ -142,19 +173,19 @@ export const MOCK_FULL_EXAMS: MockExam[] = [
     banca: 'Cebraspe',
     institution: 'Polícia Rodoviária Federal',
     role: 'Policial Rodoviário Federal',
-    durationMinutes: 25,
+    durationMinutes: 60,
     totalQuestions: prfQuestions.length,
     scoringRule: 'cebraspe_uma_anula_uma',
     estimatedCutoffScore: 73,
     isOfficialPastExam: false,
-    examYear: 2024,
+    examYear: 2027,
     careerCategory: 'policial',
     historicalCutoffScore: 73,
     historicalCutoffDescription:
-      'Meta de referência para este recorte PRF Cebraspe (1 errada anula 1 certa): 73% líquidos.',
-    isFreeDemo: false,
-    requiredPlan: 'pro',
-    description: `Recorte temático auditado com ${prfQuestions.length} itens exclusivos de PRF no padrão Cebraspe (penalidade 1 para 1 ativa).`,
+      'Meta de referência PRF Cebraspe (1 errada anula 1 certa): 73% líquidos. Mín. 15 Bloco I, 10 Bloco II, 10 Bloco III e 50 global.',
+    isFreeDemo: true,
+    requiredPlan: 'aspirante',
+    description: `Simulado completo PRF 2027 com ${prfQuestions.length} itens exclusivos (Blocos I, II CTB e III Direito) no padrão Cebraspe (penalidade 1 para 1 ativa).`,
     questions: prfQuestions,
   },
   {
@@ -261,6 +292,132 @@ export const MOCK_FULL_EXAMS: MockExam[] = [
     requiredPlan: 'lancamento',
     description: `Recorte temático auditado com ${bbQuestions.length} questões exclusivas do Banco do Brasil no padrão Cesgranrio.`,
     questions: bbQuestions,
+  },
+  {
+    id: 'sim-bacen-auditor-p1-fgv',
+    title: 'Simulado BACEN 2027 • Auditor P1 (Supervisão SFN • FGV)',
+    banca: 'FGV',
+    institution: 'Banco Central do Brasil',
+    role: 'Auditor — Perfil 1: Supervisão do SFN',
+    durationMinutes: 45,
+    totalQuestions: bacenP1Questions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 72,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'fiscal',
+    historicalCutoffScore: 72,
+    historicalCutoffDescription:
+      'Edital nº 1/2026 FGV: mín. 15/30 Gerais e 30/60 Específicas. Meta recomendada: 72%+.',
+    isFreeDemo: true,
+    requiredPlan: 'aspirante',
+    description: `Recorte inédito FGV (${bacenP1Questions.length} questões) cobrindo Núcleo Comum + COSIF, SFN/SPB, Pix, Basileia e Direito.`,
+    questions: bacenP1Questions,
+  },
+  {
+    id: 'sim-bacen-auditor-p2-fgv',
+    title: 'Simulado BACEN 2027 • Auditor P2 (Política Econômica • FGV)',
+    banca: 'FGV',
+    institution: 'Banco Central do Brasil',
+    role: 'Auditor — Perfil 2: Política Econômica',
+    durationMinutes: 45,
+    totalQuestions: bacenP2Questions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 72,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'fiscal',
+    historicalCutoffScore: 72,
+    historicalCutoffDescription:
+      'Edital nº 1/2026 FGV: Macro (20), Micro (10), Finanças (10) e Econometria (20). Meta: 72%+.',
+    isFreeDemo: false,
+    requiredPlan: 'pro',
+    description: `Recorte inédito FGV (${bacenP2Questions.length} questões) cobrindo Núcleo Comum + Macroeconomia, Micro, CAPM e Cointegração.`,
+    questions: bacenP2Questions,
+  },
+  {
+    id: 'sim-bacen-auditor-p3-fgv',
+    title: 'Simulado BACEN 2027 • Auditor P3 (Inteligência de Dados • FGV)',
+    banca: 'FGV',
+    institution: 'Banco Central do Brasil',
+    role: 'Auditor — Perfil 3: Inteligência de Dados',
+    durationMinutes: 45,
+    totalQuestions: bacenP3Questions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 72,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'fiscal',
+    historicalCutoffScore: 72,
+    historicalCutoffDescription:
+      'Edital nº 1/2026 FGV: 38 vagas (BSB/SP/RJ). SQL, Parquet, Lasso/Ridge, ML e LGPD.',
+    isFreeDemo: false,
+    requiredPlan: 'pro',
+    description: `Recorte inédito FGV (${bacenP3Questions.length} questões) cobrindo Núcleo Comum + Engenharia de Dados, Estatística, ML e LGPD.`,
+    questions: bacenP3Questions,
+  },
+  {
+    id: 'sim-bacen-auditor-p4-fgv',
+    title: 'Simulado BACEN 2027 • Auditor P4 (Segurança Cibernética • FGV)',
+    banca: 'FGV',
+    institution: 'Banco Central do Brasil',
+    role: 'Auditor — Perfil 4: Segurança Cibernética',
+    durationMinutes: 45,
+    totalQuestions: bacenP4Questions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 72,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'fiscal',
+    historicalCutoffScore: 72,
+    historicalCutoffDescription:
+      'Edital nº 1/2026 FGV: 15 vagas (BSB). Res. CMN 4.893, MITRE ATT&CK, LLM Sec, Zero Trust e TLS 1.3.',
+    isFreeDemo: false,
+    requiredPlan: 'pro',
+    description: `Recorte inédito FGV (${bacenP4Questions.length} questões) cobrindo Núcleo Comum + Cyber, Nuvem, AppSec e Criptografia.`,
+    questions: bacenP4Questions,
+  },
+  {
+    id: 'sim-bacen-tecnico-fgv',
+    title: 'Simulado BACEN 2027 • Técnico (Suporte Técnico-Adm. • FGV)',
+    banca: 'FGV',
+    institution: 'Banco Central do Brasil',
+    role: 'Técnico — Nível Médio (Peso 1,0 Gerais / 1,2 Espec.)',
+    durationMinutes: 25,
+    totalQuestions: bacenTecnicoQuestions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 75,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'administrativa',
+    historicalCutoffScore: 75,
+    historicalCutoffDescription:
+      'Edital nº 2/2026 FGV: 50 vagas, 80q (90 pts). Mín. 15/30 Gerais e 25/50 Específicas.',
+    isFreeDemo: true,
+    requiredPlan: 'aspirante',
+    description: `Recorte inédito FGV (${bacenTecnicoQuestions.length} questões) cobrindo IA Generativa, Cidadania, Direito, Governança, AFO e Logística.`,
+    questions: bacenTecnicoQuestions,
+  },
+  {
+    id: 'sim-bacen-procurador-cebraspe',
+    title: 'Simulado BACEN 2027 • Procurador (Estilo Cebraspe/AGU)',
+    banca: 'Cebraspe',
+    institution: 'Banco Central do Brasil',
+    role: 'Procurador do Banco Central (Projetado)',
+    durationMinutes: 20,
+    totalQuestions: bacenProcuradorQuestions.length,
+    scoringRule: 'cebraspe_uma_anula_uma',
+    estimatedCutoffScore: 70,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'juridica',
+    historicalCutoffScore: 70,
+    historicalCutoffDescription:
+      '20 vagas autorizadas (Portaria MGI 5.508/2026). Regra Cebraspe: 1 errada anula 1 certa.',
+    isFreeDemo: false,
+    requiredPlan: 'elite',
+    description: `Recorte inédito Cebraspe (${bacenProcuradorQuestions.length} itens C/E) sobre LC 179/21, PAS-BC, Lei 6.024/74, Sigilo e CPC.`,
+    questions: bacenProcuradorQuestions,
   },
 ];
 

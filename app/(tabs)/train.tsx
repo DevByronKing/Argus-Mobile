@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Activity,
   Brain,
   ChevronRight,
   Crosshair,
@@ -295,6 +296,39 @@ export default function TrainTab() {
                   style={[styles.moduleSub, { color: colors.textSecondary }]}
                 >
                   Os 8 arquétipos de distratores e a Regra de Ouro contra Cebraspe, FGV, FCC e Vunesp.
+                </Text>
+              </View>
+              <ChevronRight size={20} color={colors.textMuted} />
+            </View>
+          </Card>
+
+          <Card
+            elevated
+            onPress={() => router.push('/exam-stages')}
+            style={styles.moduleCard}
+          >
+            <View style={styles.moduleRow}>
+              <View
+                style={[
+                  styles.moduleIcon,
+                  { backgroundColor: colors.accentRedSoft },
+                ]}
+              >
+                <Activity size={22} color={colors.accentRed} />
+              </View>
+              <View style={styles.flex1}>
+                <View style={styles.titleRow}>
+                  <Text
+                    style={[styles.moduleTitle, { color: colors.textPrimary }]}
+                  >
+                    TAF PRF & Etapas Pós-Prova
+                  </Text>
+                  <Badge label="2027" tone="green" />
+                </View>
+                <Text
+                  style={[styles.moduleSub, { color: colors.textSecondary }]}
+                >
+                  Calculadora oficial dos 5 testes (Anexo III PRF 2021) e checklists PRF / BACEN 2027.
                 </Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} />

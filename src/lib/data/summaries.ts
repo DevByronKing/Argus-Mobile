@@ -1,4 +1,5 @@
 import type { SmartSubjectSummary } from '../types';
+import { PRF_BACEN_SUMMARIES } from './prfBacenStudyContent.ts';
 
 export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
   {
@@ -200,4 +201,5 @@ export const INITIAL_MICRO_SUMMARIES: SmartSubjectSummary[] = [
     hotArticles: ['Art. 150, § 4º do CTN', 'Art. 173, I do CTN', 'Súmula Vinculante 8 STF'],
     tags: ['Direito Tributário', 'Fiscal', 'SEFAZ', 'Receita Federal', 'OAB', 'FGV'],
   },
+  ...PRF_BACEN_SUMMARIES,
 ];

@@ -6,7 +6,16 @@ import type {
   UserMetrics,
   VadeMecumArticle,
 } from '../types';
-import { toDateOnlyString } from '../sm2';
+import { toDateOnlyString } from '../sm2.ts';
+import {
+  PRF_BACEN_2027_EXAMS,
+  PRF_BACEN_TRAP_CHALLENGES,
+  PRF_BACEN_VADE_MECUM,
+} from './prfBacenEditais.ts';
+import {
+  PRF_BACEN_DISCURSIVE_PROMPTS,
+  PRF_BACEN_FLASHCARDS,
+} from './prfBacenStudyContent.ts';
 
 export interface TrapChallenge {
   id: string;
@@ -715,6 +724,7 @@ export const INITIAL_EXAMS: ExamNotice[] = [
       },
     ],
   },
+  ...PRF_BACEN_2027_EXAMS,
 ];
 
 export const INITIAL_METRICS: UserMetrics = {
@@ -844,6 +854,7 @@ export const INITIAL_FLASHCARDS: Flashcard[] = [
     easeFactor: 2.5,
     tags: ['Bancária', 'Caixa', 'Banco do Brasil', 'Cesgranrio'],
   },
+  ...PRF_BACEN_FLASHCARDS,
 ];
 
 export const MOCK_DISCURSIVE_PROMPTS: DiscursivePrompt[] = [
@@ -954,6 +965,7 @@ export const MOCK_DISCURSIVE_PROMPTS: DiscursivePrompt[] = [
     officialAnswerModel:
       '1. Art. 5º, LXX, "b", CF/88 e art. 21 da Lei 12.016/09: associação constituída há mais de 1 ano dispensa autorização nominal.\n2. Competência originária do TJ Estadual.\n3. Art. 7º, III, Lei 12.016/09: fumus boni iuris (ilegalidade da taxa por portaria) e periculum in mora (risco de interdição em 15 dias).',
   },
+  ...PRF_BACEN_DISCURSIVE_PROMPTS,
 ];
 
 export const INITIAL_VADE_MECUM: VadeMecumArticle[] = [
@@ -1053,6 +1065,7 @@ export const INITIAL_VADE_MECUM: VadeMecumArticle[] = [
       'A reparação do dano SÓ extingue a punibilidade no peculato CULPOSO antes da sentença irrecorrível.',
     tags: ['Direito Penal', 'Policial', 'Cebraspe'],
   },
+  ...PRF_BACEN_VADE_MECUM,
 ];
 
 export const TRAP_CHALLENGES: TrapChallenge[] = [
@@ -1112,6 +1125,7 @@ export const TRAP_CHALLENGES: TrapChallenge[] = [
       'A Lei 14.133/21 extinguiu Tomada de Preços e Convite, inserindo o Diálogo Competitivo.',
     frequency: '91% de incidência',
   },
+  ...PRF_BACEN_TRAP_CHALLENGES,
 ];
 
 export const INITIAL_DAILY_MISSIONS: DailyMission[] = [

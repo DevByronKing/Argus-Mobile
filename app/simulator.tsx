@@ -86,6 +86,20 @@ export default function SimulatorScreen() {
   const [requiresUpgrade, setRequiresUpgrade] = useState(false);
   const [flashcardSaved, setFlashcardSaved] = useState(false);
 
+  const activeExam = useStudyStore((s) => s.activeExam);
+
+  const examInstitutionFilter = useMemo(() => {
+    const id = (activeExam?.id || '').toLowerCase();
+    if (id.includes('prf-2027')) return 'prf';
+    if (id.includes('bacen-auditor-p1')) return 'bacen auditor|bacen auditor p1';
+    if (id.includes('bacen-auditor-p2')) return 'bacen auditor|bacen auditor p2';
+    if (id.includes('bacen-auditor-p3')) return 'bacen auditor|bacen auditor p3';
+    if (id.includes('bacen-auditor-p4')) return 'bacen auditor|bacen auditor p4';
+    if (id.includes('bacen-tecnico')) return 'bacen técnico|bacen tecnico';
+    if (id.includes('bacen-procurador')) return 'bacen procurador';
+    return undefined;
+  }, [activeExam?.id]);
+
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -93,6 +107,7 @@ export default function SimulatorScreen() {
       const res = await questionsApi.fetchQuestions({
         banca: activeBanca,
         subject: subject || undefined,
+        institution: !subject ? examInstitutionFilter : undefined,
         limit: 120,
       });
       if (!mounted) return;
@@ -120,7 +135,7 @@ export default function SimulatorScreen() {
     return () => {
       mounted = false;
     };
-  }, [activeBanca, subject, setCachedQuestions]);
+  }, [activeBanca, subject, examInstitutionFilter, setCachedQuestions]);
 
   const availableSubjects = useMemo(() => {
     const set = new Set<string>();
