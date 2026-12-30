@@ -69,10 +69,10 @@ function getMinimumCutoffRules(exam: ExamNotice): string[] {
   }
   if (id.includes('bacen-auditor')) {
     return [
-      'Prova Objetiva (FGV • 11/04/2027, 8h–13h): 90 questões (5 alternativas).',
-      'Mínimos eliminatórios: ≥ 15 acertos em Conhecimentos Gerais (30q) e ≥ 30 em Específicos (60q).',
-      'Prova Discursiva (16h–20h): 2 questões especializadas de até 30 linhas (20 pts cada = 40 pts).',
-      'Regra oficial: mínimo de 50% de participação feminina na etapa de correção das discursivas.',
+      'Prova Objetiva (FGV • 11/04/2027, 8h–13h): 90 questões (30 Gerais + 60 Específicas).',
+      'Mínimos eliminatórios na Objetiva: ≥ 15/30 em Gerais e ≥ 30/60 em Específicas.',
+      'Discursiva (16h–20h): 2 questões (até 30 linhas, 20 pts cada = 40 pts) — exige ≥ 10 pts EM CADA questão (item 11.9).',
+      'Títulos até 10 pts (Acadêmico até 5 + Experiência até 5 = Nota Final máx. 140 pts) + Sindicância + PROCAP (92h / 12 dias).',
     ];
   }
   if (id.includes('bacen-tecnico')) {
