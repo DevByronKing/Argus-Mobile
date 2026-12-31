@@ -117,7 +117,10 @@ interface StudyState {
   addDiscursiveSubmission: (sub: DiscursiveSubmission) => void;
 
   copilotMessages: CopilotMessage[];
+  activeAgentConversationId: string | null;
   addCopilotMessage: (msg: CopilotMessage) => void;
+  setCopilotMessages: (msgs: CopilotMessage[]) => void;
+  setActiveAgentConversationId: (id: string | null) => void;
   clearCopilotMessages: () => void;
 
   cachedQuestions: Question[];
@@ -695,6 +698,7 @@ export const useStudyStore = create<StudyState>()(
         })),
 
       copilotMessages: [],
+      activeAgentConversationId: null,
 
       addCopilotMessage: (msg) =>
         set((state) => ({
@@ -705,7 +709,27 @@ export const useStudyStore = create<StudyState>()(
               : state.metrics,
         })),
 
-      clearCopilotMessages: () => set({ copilotMessages: [] }),
+      setCopilotMessages: (msgs) =>
+        set((state) => {
+          const prevLast = state.copilotMessages[state.copilotMessages.length - 1];
+          const nextLast = msgs[msgs.length - 1];
+          const isNewUserMsg =
+            msgs.length > state.copilotMessages.length &&
+            nextLast?.sender === 'user' &&
+            nextLast?.id !== prevLast?.id;
+          return {
+            copilotMessages: msgs.slice(-40),
+            metrics: isNewUserMsg
+              ? withDailyActivity(state.metrics)
+              : state.metrics,
+          };
+        }),
+
+      setActiveAgentConversationId: (id) =>
+        set({ activeAgentConversationId: id }),
+
+      clearCopilotMessages: () =>
+        set({ copilotMessages: [], activeAgentConversationId: null }),
 
       cachedQuestions: [],
       setCachedQuestions: (questions) =>
@@ -826,6 +850,7 @@ export const useStudyStore = create<StudyState>()(
           completedBlockIds: [],
           discursiveHistory: [],
           copilotMessages: [],
+          activeAgentConversationId: null,
           cachedQuestions: [],
           dailyMissions: INITIAL_DAILY_MISSIONS,
           dailyReminderEnabled: false,

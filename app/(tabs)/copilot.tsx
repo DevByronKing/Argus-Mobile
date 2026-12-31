@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -12,21 +13,28 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import * as Speech from 'expo-speech';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Check,
   ChevronRight,
+  History,
   Layers,
+  Plus,
   RotateCcw,
   Send,
   Sparkles,
   Trash2,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { ArgusLogo } from '@/components/ArgusLogo';
 import { ArgusTopBar } from '@/components/ArgusTopBar';
 import { FormattedText, stripMarkdown } from '@/components/FormattedText';
 import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
+import { AgentInlineToolCard } from '@/components/agent/AgentInlineToolCard';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import {
@@ -38,25 +46,83 @@ import {
   getRemainingFreeQuota,
   isFreeQuotaExhausted,
 } from '@/lib/freeQuota';
-import type { CopilotMessage } from '@/lib/types';
-import { generateUuidV4 } from '@/lib/uuid';
-import { aiApi } from '@/services/api';
+import type { CopilotMessage, Flashcard } from '@/lib/types';
+import {
+  useAgentChat,
+  type AgentAppOrigin,
+  type AgentToolExecutionResult,
+  type AgentUiMessage,
+} from '@/modules/agent-core';
+import { API_BASE_URL, ARGUS_MOBILE_APP_ORIGIN } from '@/services/api';
 import { haptics } from '@/services/haptics';
+import { secureStorage } from '@/services/secureStorage';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
+
+function originBadgeLabel(origin: AgentAppOrigin): string {
+  switch (origin) {
+    case 'argus_main':
+      return 'Web';
+    case 'argus_agent':
+      return 'Tutor Web';
+    case 'argus_agent_mobile':
+      return 'Tutor Mobile';
+    case 'argus_mobile':
+    default:
+      return 'Mobile';
+  }
+}
+
+function toAgentUiMessages(stored: CopilotMessage[]): AgentUiMessage[] {
+  return stored.map((m) => ({
+    id: m.id,
+    sender: m.sender,
+    text: m.text,
+    timestamp: m.timestamp,
+    quickAction: m.quickAction,
+    toolResult: (m.toolResult as AgentToolExecutionResult | null) ?? null,
+    isError: m.id.startsWith('a-err-'),
+  }));
+}
+
+function toStoredCopilotMessages(msgs: AgentUiMessage[]): CopilotMessage[] {
+  return msgs
+    .filter((m): m is AgentUiMessage & { sender: 'user' | 'assistant' } =>
+      m.sender === 'user' || m.sender === 'assistant'
+    )
+    .map((m) => ({
+      id: m.id,
+      sender: m.sender,
+      text: m.text,
+      timestamp: m.timestamp,
+      quickAction: m.quickAction,
+      toolResult: m.toolResult as Record<string, any> | null | undefined,
+    }));
+}
+
+function getMobileAccessToken() {
+  return secureStorage.getToken();
+}
 
 export default function CopilotTab() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const profile = useAuthStore((s) => s.studentProfile);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const activeExam = useStudyStore((s) => s.activeExam);
-  const messages = useStudyStore((s) => s.copilotMessages);
-  const addCopilotMessage = useStudyStore((s) => s.addCopilotMessage);
-  const clearCopilotMessages = useStudyStore((s) => s.clearCopilotMessages);
+  const storedMessages = useStudyStore((s) => s.copilotMessages);
+  const activeAgentConversationId = useStudyStore(
+    (s) => s.activeAgentConversationId
+  );
+  const setCopilotMessages = useStudyStore((s) => s.setCopilotMessages);
+  const setActiveAgentConversationId = useStudyStore(
+    (s) => s.setActiveAgentConversationId
+  );
   const addFlashcard = useStudyStore((s) => s.addFlashcard);
   const freeQuotaUsage = useStudyStore((s) => s.freeQuotaUsage);
   const incrementFreeQuota = useStudyStore((s) => s.incrementFreeQuota);
@@ -68,9 +134,15 @@ export default function CopilotTab() {
   );
 
   const [input, setInput] = useState('');
-  const [sending, setSending] = useState(false);
   const [savedMsgIds, setSavedMsgIds] = useState<string[]>([]);
-  const [lastFailedQuery, setLastFailedQuery] = useState<string | null>(null);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+
+  // Hidratação inicial única do histórico persistido offline
+  const initialMessages = useMemo(
+    () => toAgentUiMessages(storedMessages),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -92,86 +164,190 @@ export default function CopilotTab() {
     return raw.trim().split(/\s+/)[0];
   }, [profile.warName, profile.name]);
 
-  const sendMessage = async (textToSend?: string) => {
-    const query = (textToSend ?? input).trim();
-    if (!query || sending) return;
+  const handleQuickAction = useCallback(
+    (actionTab: string) => {
+      haptics.tapLight();
+      if (actionTab === 'questions' || actionTab === 'simulator') {
+        router.push('/simulator');
+      } else if (actionTab === 'vademecum') {
+        router.push({ pathname: '/(tabs)/study', params: { segment: 'leis' } });
+      } else if (actionTab === 'edital') {
+        router.push({ pathname: '/(tabs)/study', params: { segment: 'edital' } });
+      } else if (actionTab === 'discursivas') {
+        router.push('/discursive');
+      } else if (actionTab === 'flashcards') {
+        router.push('/flashcards');
+      } else {
+        router.push('/simulator');
+      }
+    },
+    [router]
+  );
 
-    if (isFreeQuotaExhausted(freeQuotaUsage, 'copilot', hasActivePlan)) {
-      haptics.notifyWarning();
-      router.push('/upgrade?source=quota&feature=copilot');
-      return;
-    }
-
-    haptics.tapLight();
-    setLastFailedQuery(null);
-    if (!textToSend) setInput('');
-    if (!hasActivePlan) {
-      incrementFreeQuota('copilot');
-    }
-
-    const userMsg: CopilotMessage = {
-      id: `u-${generateUuidV4()}`,
-      sender: 'user',
-      text: query,
-      timestamp: new Date().toISOString(),
-    };
-    addCopilotMessage(userMsg);
-    setSending(true);
-
-    try {
-      const history = [...messages, userMsg].slice(-6).map((m) => ({
-        sender: m.sender,
-        text: m.text,
-      }));
-
-      const res = await aiApi.askCopilot({
-        query,
-        studentProfile: {
-          warName: profile.warName,
-          name: profile.name,
-          targetExamTitle: activeExam.title,
-          targetBanca: activeExam.banca,
-          weakSubject: profile.weakSubject,
-          focusSubjects: profile.focusSubjects,
-        },
-        examContext: {
-          title: activeExam.title,
-          banca: activeExam.banca,
-        },
-        history,
-      });
-
-      addCopilotMessage({
-        id: `a-${generateUuidV4()}`,
-        sender: 'assistant',
-        text:
-          res.text ||
-          'Não recebi resposta completa. Tente reformular sua dúvida jurídica.',
-        timestamp: new Date().toISOString(),
-        quickAction: res.quickAction,
-      });
+  const handleFlashcardSavedByTool = useCallback(
+    (card: Flashcard) => {
+      const existing = useStudyStore.getState().flashcards;
+      const alreadyExists = existing.some(
+        (c) => c.front.trim().toLowerCase() === card.front.trim().toLowerCase()
+      );
+      if (!alreadyExists) {
+        addFlashcard({
+          subjectName: card.subjectName || activeExam.subjects[0]?.name || 'Tutor IA',
+          topicName: card.topicName || `Tutor IA • ${examLabel}`,
+          front: card.front,
+          back: card.back,
+          nextReviewDate:
+            card.nextReviewDate || new Date().toISOString().split('T')[0],
+          tags: [
+            getExamFamilyTag(activeExam),
+            examLabel,
+            activeExam.banca,
+            'Tutor IA',
+          ],
+        });
+      }
       haptics.notifySuccess();
-    } catch (err: any) {
-      setLastFailedQuery(query);
-      addCopilotMessage({
-        id: `a-err-${generateUuidV4()}`,
-        sender: 'assistant',
-        text:
-          err?.message ||
-          'Sem conexão no momento. Verifique sua internet para consultar o Tutor IA.',
-        timestamp: new Date().toISOString(),
-      });
-    } finally {
-      setSending(false);
+    },
+    [addFlashcard, activeExam, examLabel]
+  );
+
+  const examContext = useMemo(
+    () => ({
+      title: activeExam.title,
+      banca: activeExam.banca,
+      daysRemaining: activeExam.daysRemaining,
+    }),
+    [activeExam.title, activeExam.banca, activeExam.daysRemaining]
+  );
+
+  const studentProfileContext = useMemo(
+    () => ({
+      warName: profile.warName,
+      name: profile.name,
+      targetExamTitle: activeExam.title,
+      targetBanca: activeExam.banca,
+      weakSubject: profile.weakSubject,
+      focusSubjects: profile.focusSubjects,
+    }),
+    [
+      profile.warName,
+      profile.name,
+      profile.weakSubject,
+      profile.focusSubjects,
+      activeExam.title,
+      activeExam.banca,
+    ]
+  );
+
+  const platformAdapter = useMemo(
+    () => ({
+      speak: (_id: string, text: string, onDone?: () => void) => {
+        Speech.stop().catch(() => {});
+        Speech.speak(stripMarkdown(text).slice(0, 2200), {
+          language: 'pt-BR',
+          rate: 1.0,
+          onDone: () => onDone?.(),
+          onStopped: () => onDone?.(),
+          onError: () => onDone?.(),
+        });
+      },
+      stopSpeak: () => {
+        Speech.stop().catch(() => {});
+      },
+      onHaptic: (kind: 'success' | 'warning' | 'light') => {
+        if (kind === 'success') haptics.notifySuccess();
+        else if (kind === 'warning') haptics.notifyWarning();
+        else haptics.tapLight();
+      },
+    }),
+    []
+  );
+
+  const actionAdapter = useMemo(
+    () => ({
+      onNavigateTab: handleQuickAction,
+      onStartDrill: () => router.push('/simulator'),
+      onFlashcardSaved: handleFlashcardSavedByTool,
+    }),
+    [handleQuickAction, router, handleFlashcardSavedByTool]
+  );
+
+  const handleMessagesSync = useCallback(
+    (next: AgentUiMessage[]) => {
+      setCopilotMessages(toStoredCopilotMessages(next));
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       scrollTimerRef.current = setTimeout(
         () => scrollRef.current?.scrollToEnd({ animated: true }),
         100
       );
+    },
+    [setCopilotMessages]
+  );
+
+  const handleQuotaExceeded = useCallback(() => {
+    router.push('/upgrade?source=quota&feature=copilot');
+  }, [router]);
+
+  const {
+    messages,
+    conversations,
+    activeConversationId,
+    isTyping: sending,
+    isLoadingHistory,
+    quota,
+    speakingId,
+    lastFailedQuery,
+    sendMessage: sendAgentMessage,
+    loadConversations,
+    selectConversation,
+    archiveConversation,
+    startNewConversation,
+    toggleSpeech,
+  } = useAgentChat({
+    appOrigin: ARGUS_MOBILE_APP_ORIGIN,
+    baseUrl: API_BASE_URL,
+    getAccessToken: getMobileAccessToken,
+    examContext,
+    studentProfile: studentProfileContext,
+    initialMessages,
+    initialConversationId: activeAgentConversationId,
+    onMessagesChange: handleMessagesSync,
+    onConversationIdChange: setActiveAgentConversationId,
+    onQuotaExceeded: handleQuotaExceeded,
+    platformAdapter,
+    actionAdapter,
+  });
+
+  const sendMessage = async (textToSend?: string) => {
+    const query = (textToSend ?? input).trim();
+    if (!query || sending) return;
+
+    // Visitante/demo mantém degustação local; usuário autenticado obedece quota autoritativa do servidor
+    if (
+      !hasActivePlan &&
+      !isAuthenticated &&
+      isFreeQuotaExhausted(freeQuotaUsage, 'copilot', hasActivePlan)
+    ) {
+      haptics.notifyWarning();
+      router.push('/upgrade?source=quota&feature=copilot');
+      return;
     }
+
+    if (!textToSend) setInput('');
+    if (!hasActivePlan && !isAuthenticated) {
+      incrementFreeQuota('copilot');
+    }
+
+    await sendAgentMessage(query);
   };
 
-  const handleSaveAsFlashcard = (msg: CopilotMessage, idx: number) => {
+  const handleOpenHistory = () => {
+    haptics.tapLight();
+    setHistoryModalOpen(true);
+    loadConversations();
+  };
+
+  const handleSaveAsFlashcard = (msg: AgentUiMessage, idx: number) => {
     if (savedMsgIds.includes(msg.id)) return;
     const prevUserMsg = [...messages.slice(0, idx)]
       .reverse()
@@ -193,22 +369,17 @@ export default function CopilotTab() {
     setSavedMsgIds((prev) => [...prev, msg.id]);
   };
 
-  const handleQuickAction = (actionTab: string) => {
-    haptics.tapLight();
-    if (actionTab === 'questions' || actionTab === 'simulator') {
-      router.push('/simulator');
-    } else if (actionTab === 'vademecum') {
-      router.push({ pathname: '/(tabs)/study', params: { segment: 'leis' } });
-    } else if (actionTab === 'edital') {
-      router.push({ pathname: '/(tabs)/study', params: { segment: 'edital' } });
-    } else if (actionTab === 'discursivas') {
-      router.push('/discursive');
-    } else if (actionTab === 'flashcards') {
-      router.push('/flashcards');
-    } else {
-      router.push('/simulator');
+  const quotaLabel = useMemo(() => {
+    if (quota) {
+      return quota.remainingTurns === -1
+        ? 'Ilimitado'
+        : `${quota.remainingTurns} turnos`;
     }
-  };
+    if (!hasActivePlan) {
+      return `${remainingFreeCopilot} grátis`;
+    }
+    return null;
+  }, [quota, hasActivePlan, remainingFreeCopilot]);
 
   return (
     <AmbientCanvas>
@@ -230,25 +401,22 @@ export default function CopilotTab() {
           <View style={styles.statusLeft}>
             <Badge label="Tutor IA" tone="green" hasDot />
             <Badge label={activeExam.banca} tone="brand" />
-            {!hasActivePlan ? (
+            {quotaLabel ? (
               <Text
                 style={[styles.quotaText, { color: colors.textMuted }]}
                 numberOfLines={1}
               >
-                {remainingFreeCopilot} grátis
+                {quotaLabel}
               </Text>
             ) : null}
           </View>
-          {messages.length > 0 ? (
+
+          <View style={styles.statusActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Limpar histórico de conversa"
+              accessibilityLabel="Abrir conversas sincronizadas Web e Mobile"
               hitSlop={8}
-              onPress={() => {
-                haptics.tapLight();
-                setLastFailedQuery(null);
-                clearCopilotMessages();
-              }}
+              onPress={handleOpenHistory}
               style={({ pressed }) => [
                 styles.clearBtn,
                 {
@@ -258,14 +426,41 @@ export default function CopilotTab() {
                 pressed && { opacity: 0.75, transform: [{ scale: 0.95 }] },
               ]}
             >
-              <Trash2 size={14} color={colors.textSecondary} />
+              <History size={14} color={colors.textSecondary} />
               <Text
                 style={[styles.clearLabel, { color: colors.textSecondary }]}
               >
-                Limpar
+                Conversas
               </Text>
             </Pressable>
-          ) : null}
+
+            {messages.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Iniciar nova conversa"
+                hitSlop={8}
+                onPress={() => {
+                  haptics.tapLight();
+                  startNewConversation();
+                }}
+                style={({ pressed }) => [
+                  styles.clearBtn,
+                  {
+                    backgroundColor: colors.bgElevated,
+                    borderColor: colors.borderStrong,
+                  },
+                  pressed && { opacity: 0.75, transform: [{ scale: 0.95 }] },
+                ]}
+              >
+                <Trash2 size={14} color={colors.textSecondary} />
+                <Text
+                  style={[styles.clearLabel, { color: colors.textSecondary }]}
+                >
+                  Limpar
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <KeyboardAvoidingView
@@ -303,8 +498,8 @@ export default function CopilotTab() {
 
                   <Text style={styles.heroSub}>
                     Especialista calibrado para {activeExam.title} (
-                    {activeExam.banca}). Tire dúvidas de artigos, jurisprudência,
-                    cálculos ou pegadinhas sem sair do seu edital.
+                    {activeExam.banca}). Sincronizado com o Argus Web e /tutor
+                    para continuar suas dúvidas em qualquer dispositivo.
                   </Text>
 
                   <View style={styles.heroSuggestions}>
@@ -333,9 +528,10 @@ export default function CopilotTab() {
             ) : (
               messages.map((msg, idx) => {
                 const isUser = msg.sender === 'user';
-                const isErrorMsg = msg.id.startsWith('a-err-');
+                const isErrorMsg = Boolean(msg.isError) || msg.id.startsWith('a-err-');
                 const isSavedCard = savedMsgIds.includes(msg.id);
                 const isLastMessage = idx === messages.length - 1;
+                const isSpeaking = speakingId === msg.id;
 
                 if (isUser) {
                   return (
@@ -383,7 +579,49 @@ export default function CopilotTab() {
                         color={isErrorMsg ? colors.accentRed : colors.textPrimary}
                       />
 
+                      <AgentInlineToolCard
+                        toolResult={msg.toolResult}
+                        onOpenSimulator={() => router.push('/simulator')}
+                        onOpenFlashcards={() => router.push('/flashcards')}
+                      />
+
                       <View style={styles.botFooterActions}>
+                        {!isErrorMsg ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              isSpeaking ? 'Parar leitura em voz alta' : 'Ouvir resposta'
+                            }
+                            onPress={() => toggleSpeech(msg.id, msg.text)}
+                            style={[
+                              styles.actionPill,
+                              {
+                                backgroundColor: isSpeaking
+                                  ? colors.accentPrimarySoft
+                                  : colors.bgElevated,
+                              },
+                            ]}
+                          >
+                            {isSpeaking ? (
+                              <VolumeX size={12} color={colors.accentPrimary} />
+                            ) : (
+                              <Volume2 size={12} color={colors.textSecondary} />
+                            )}
+                            <Text
+                              style={[
+                                styles.actionText,
+                                {
+                                  color: isSpeaking
+                                    ? colors.accentPrimary
+                                    : colors.textSecondary,
+                                },
+                              ]}
+                            >
+                              {isSpeaking ? 'Parar' : 'Ouvir'}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+
                         {msg.quickAction ? (
                           <Pressable
                             onPress={() =>
@@ -405,7 +643,8 @@ export default function CopilotTab() {
                           </Pressable>
                         ) : null}
 
-                        {!isErrorMsg ? (
+                        {!isErrorMsg &&
+                        msg.toolResult?.tool !== 'save_flashcard_sm2' ? (
                           <Pressable
                             disabled={isSavedCard}
                             onPress={() => handleSaveAsFlashcard(msg, idx)}
@@ -544,6 +783,162 @@ export default function CopilotTab() {
             </View>
           </View>
         </KeyboardAvoidingView>
+
+        {/* Modal de Conversas Sincronizadas (Web + Mobile) */}
+        <Modal
+          visible={historyModalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setHistoryModalOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View
+              style={[
+                styles.modalSheet,
+                {
+                  backgroundColor: colors.bgSurface,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.modalHeader,
+                  { borderBottomColor: colors.borderSubtle },
+                ]}
+              >
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                  Conversas (Web + Mobile)
+                </Text>
+                <View style={styles.modalHeaderRight}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Criar nova conversa"
+                    onPress={() => {
+                      haptics.tapLight();
+                      startNewConversation();
+                      setHistoryModalOpen(false);
+                    }}
+                    style={[
+                      styles.clearBtn,
+                      {
+                        backgroundColor: colors.accentPrimarySoft,
+                        borderColor: colors.accentPrimary,
+                      },
+                    ]}
+                  >
+                    <Plus size={14} color={colors.accentPrimary} />
+                    <Text
+                      style={[
+                        styles.clearLabel,
+                        { color: colors.accentPrimary },
+                      ]}
+                    >
+                      Nova
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Fechar lista de conversas"
+                    hitSlop={8}
+                    onPress={() => setHistoryModalOpen(false)}
+                    style={styles.modalCloseBtn}
+                  >
+                    <X size={18} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+              </View>
+
+              <ScrollView contentContainerStyle={styles.modalList}>
+                {isLoadingHistory ? (
+                  <View style={styles.modalEmpty}>
+                    <ActivityIndicator size="small" color={colors.accentPrimary} />
+                    <Text
+                      style={[
+                        styles.modalEmptyText,
+                        { color: colors.textMuted },
+                      ]}
+                    >
+                      Sincronizando histórico…
+                    </Text>
+                  </View>
+                ) : conversations.length === 0 ? (
+                  <View style={styles.modalEmpty}>
+                    <Text
+                      style={[
+                        styles.modalEmptyText,
+                        { color: colors.textMuted },
+                      ]}
+                    >
+                      Nenhuma conversa sincronizada encontrada. Suas dúvidas
+                      enviadas com login aparecem automaticamente aqui e em
+                      /tutor na web.
+                    </Text>
+                  </View>
+                ) : (
+                  conversations.map((conv) => {
+                    const isActive = activeConversationId === conv.id;
+                    return (
+                      <View
+                        key={conv.id}
+                        style={[
+                          styles.convRow,
+                          {
+                            backgroundColor: isActive
+                              ? colors.accentPrimarySoft
+                              : colors.bgCard,
+                            borderColor: isActive
+                              ? colors.accentPrimary
+                              : colors.borderSubtle,
+                          },
+                        ]}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          style={styles.convPressArea}
+                          onPress={() => {
+                            selectConversation(conv.id);
+                            setHistoryModalOpen(false);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.convTitle,
+                              { color: colors.textPrimary },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {conv.title || 'Conversa sem título'}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.convMeta,
+                              { color: colors.textMuted },
+                            ]}
+                          >
+                            {originBadgeLabel(conv.app_origin)}
+                            {conv.exam_context?.banca
+                              ? ` • ${conv.exam_context.banca}`
+                              : ''}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Arquivar conversa ${conv.title}`}
+                          hitSlop={8}
+                          onPress={() => archiveConversation(conv.id)}
+                          style={styles.convArchiveBtn}
+                        >
+                          <Trash2 size={15} color={colors.textMuted} />
+                        </Pressable>
+                      </View>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </AmbientCanvas>
   );
@@ -556,7 +951,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderBottomWidth: 1,
     gap: 8,
@@ -564,8 +959,13 @@ const styles = StyleSheet.create({
   statusLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
     flex: 1,
+  },
+  statusActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   quotaText: {
     fontFamily: fonts.semibold,
@@ -575,8 +975,8 @@ const styles = StyleSheet.create({
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
+    gap: 4,
+    paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: radius.pill,
     borderWidth: 1,
@@ -783,17 +1183,99 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
   },
   sendBtnWrap: {
-    borderRadius: 20,
+    borderRadius: 22,
     overflow: 'hidden',
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendDisabled: {
     opacity: 0.42,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 23, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    maxHeight: '76%',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
+    paddingBottom: 24,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  modalTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: fontSize.base,
+    fontWeight: '800',
+  },
+  modalHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  modalCloseBtn: {
+    minWidth: 36,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalList: {
+    padding: 16,
+    gap: 10,
+  },
+  modalEmpty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  modalEmptyText: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  convRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  convPressArea: {
+    flex: 1,
+    gap: 2,
+  },
+  convTitle: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.sm,
+    fontWeight: '700',
+  },
+  convMeta: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  convArchiveBtn: {
+    minWidth: 40,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
