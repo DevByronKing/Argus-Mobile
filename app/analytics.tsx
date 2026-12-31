@@ -17,25 +17,38 @@ import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { StatBar } from '@/components/ui/StatBar';
+import { getExamShortLabel, mistakeMatchesExam } from '@/lib/examScope';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
 
 export default function AnalyticsScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const activeExam = useStudyStore((s) => s.activeExam);
   const metrics = useStudyStore((s) => s.metrics);
   const mistakes = useStudyStore((s) => s.mistakes);
   const discursiveHistory = useStudyStore((s) => s.discursiveHistory);
   const mockExamHistory = useStudyStore((s) => s.mockExamHistory);
 
-  const overcomeCount = mistakes.filter((m) => m.isOvercome).length;
+  const examLabel = getExamShortLabel(activeExam);
+  const scopedMistakes = mistakes.filter((m) =>
+    mistakeMatchesExam(m, activeExam)
+  );
+  const overcomeCount = scopedMistakes.filter((m) => m.isOvercome).length;
+  const hasRealEvidence =
+    metrics.totalAnswered > 0 || mockExamHistory.length > 0;
+  const orderedBancaAlignment = [...metrics.bancaAlignment].sort((a, b) => {
+    const aActive = a.banca.toLowerCase() === activeExam.banca.toLowerCase() ? 1 : 0;
+    const bActive = b.banca.toLowerCase() === activeExam.banca.toLowerCase() ? 1 : 0;
+    return bActive - aActive;
+  });
 
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
           title="Meu Desempenho"
-          subtitle="Evolução cognitiva e alinhamento por banca"
+          subtitle={`${examLabel} • Evolução real`}
           showBack
         />
         <ScrollView contentContainerStyle={styles.scroll}>
@@ -60,8 +73,9 @@ export default function AnalyticsScreen() {
               height={10}
             />
             <Text style={styles.heroFoot}>
-              Baseado na precisão líquida ({metrics.globalAccuracy}%),{' '}
-              {mockExamHistory.length} simulados cronometrados e constância SM-2.
+              {hasRealEvidence
+                ? `Baseado na precisão líquida (${metrics.globalAccuracy}%), ${mockExamHistory.length} simulado(s), domínio do edital e constância.`
+                : 'Resolva suas primeiras questões no Simulador para calcular sua probabilidade real de aprovação.'}
             </Text>
           </Card>
 
@@ -82,7 +96,7 @@ export default function AnalyticsScreen() {
                 {metrics.streakDays}d
               </Text>
               <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
-                Ofensiva atual
+                Constância atual
               </Text>
             </Card>
 
@@ -99,13 +113,34 @@ export default function AnalyticsScreen() {
             <Card style={styles.kpiCard}>
               <TrendingUp size={18} color={colors.accentIndigo} />
               <Text style={[styles.kpiNum, { color: colors.textPrimary }]}>
-                {overcomeCount}/{mistakes.length}
+                {overcomeCount}/{scopedMistakes.length}
               </Text>
               <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
                 Erros superados
               </Text>
             </Card>
           </View>
+
+          <Card
+            elevated
+            style={[
+              styles.sectionCard,
+              {
+                borderColor: 'rgba(245, 158, 11, 0.35)',
+                backgroundColor: colors.accentAmberSoft,
+              },
+            ]}
+          >
+            <View style={styles.rowGap}>
+              <Flame size={18} color={colors.accentAmber} />
+              <Text style={[styles.ctaTitle, { color: colors.textPrimary }]}>
+                Regra da Constância
+              </Text>
+            </View>
+            <Text style={[styles.ctaSub, { color: colors.textSecondary, lineHeight: 18 }]}>
+              Conta +1 dia por dia do calendário ao abrir o app ou concluir estudo (questões, flashcards, resumos, simulados ou redação). Ficar mais de 1 dia sem acessar reinicia em 1d.
+            </Text>
+          </Card>
 
           <Card
             elevated
@@ -124,7 +159,7 @@ export default function AnalyticsScreen() {
                   <Text
                     style={[styles.ctaSub, { color: colors.textSecondary }]}
                   >
-                    Raio-X psicométrico das bancas Cebraspe, FGV, FCC e Vunesp
+                    Raio-X psicométrico da banca {activeExam.banca} (Cebraspe e FGV)
                   </Text>
                 </View>
               </View>
@@ -161,10 +196,10 @@ export default function AnalyticsScreen() {
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
               Alinhamento por Banca Examinadora
             </Text>
-            {metrics.bancaAlignment.map((b) => (
+            {orderedBancaAlignment.map((b) => (
               <StatBar
                 key={b.banca}
-                label={`${b.banca} (Exigência ${b.bancaRequirement}%)`}
+                label={`${b.banca}${b.banca.toLowerCase() === activeExam.banca.toLowerCase() ? ' • Ativa' : ''} (Exigência ${b.bancaRequirement}%)`}
                 value={b.userProficiency}
                 color={
                   b.userProficiency >= b.bancaRequirement

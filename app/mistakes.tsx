@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { getExamShortLabel, mistakeMatchesExam } from '@/lib/examScope';
 import type { MistakeEntry } from '@/lib/types';
 import { haptics } from '@/services/haptics';
 import { useStudyStore } from '@/store/useStudyStore';
@@ -22,9 +23,12 @@ import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 export default function MistakesScreen() {
   const { colors } = useAppTheme();
+  const activeExam = useStudyStore((s) => s.activeExam);
   const mistakes = useStudyStore((s) => s.mistakes);
   const markMistakeOvercome = useStudyStore((s) => s.markMistakeOvercome);
   const updateMistakeNote = useStudyStore((s) => s.updateMistakeNote);
+
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
 
   const [filter, setFilter] = useState<'pendentes' | 'superados'>('pendentes');
   const [revancheEntry, setRevancheEntry] = useState<MistakeEntry | null>(null);
@@ -35,10 +39,12 @@ export default function MistakesScreen() {
 
   const filtered = useMemo(
     () =>
-      mistakes.filter((m) =>
-        filter === 'pendentes' ? !m.isOvercome : m.isOvercome
+      mistakes.filter(
+        (m) =>
+          mistakeMatchesExam(m, activeExam) &&
+          (filter === 'pendentes' ? !m.isOvercome : m.isOvercome)
       ),
-    [mistakes, filter]
+    [mistakes, activeExam, filter]
   );
 
   const handleStartRevanche = (entry: MistakeEntry) => {
@@ -68,7 +74,7 @@ export default function MistakesScreen() {
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
           title="Meus Erros"
-          subtitle="Salvo offline • Modo Revanche"
+          subtitle={`${examLabel} • Modo Revanche`}
           showBack
         />
 

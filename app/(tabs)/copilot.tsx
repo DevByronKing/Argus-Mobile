@@ -14,8 +14,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  BrainCircuit,
   Check,
+  ChevronRight,
   Layers,
   RotateCcw,
   Send,
@@ -23,10 +23,17 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import { ArgusLogo } from '@/components/ArgusLogo';
+import { ArgusTopBar } from '@/components/ArgusTopBar';
 import { FormattedText, stripMarkdown } from '@/components/FormattedText';
 import { GoogleAIEngineBadge } from '@/components/GoogleAIEngineBadge';
 import { Badge } from '@/components/ui/Badge';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { Card } from '@/components/ui/Card';
+import {
+  getContextualCopilotSuggestions,
+  getExamFamilyTag,
+  getExamShortLabel,
+} from '@/lib/examScope';
 import {
   getRemainingFreeQuota,
   isFreeQuotaExhausted,
@@ -41,7 +48,7 @@ import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 export default function CopilotTab() {
   const router = useRouter();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profile = useAuthStore((s) => s.studentProfile);
@@ -73,14 +80,17 @@ export default function CopilotTab() {
     };
   }, []);
 
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
   const suggestions = useMemo(
-    () => [
-      `Qual o prazo de decadência no art. 54 da Lei 9.784?`,
-      `Como a banca ${activeExam.banca} cobra convalidação vs anulação?`,
-      `Resumo rápido do art. 151 do CTN (MODIFICA)`,
-    ],
-    [activeExam.banca]
+    () => getContextualCopilotSuggestions(activeExam),
+    [activeExam]
   );
+
+  const displayName = useMemo(() => {
+    const raw = profile.warName || profile.name || '';
+    if (!raw || raw === 'Concurseiro(a)') return 'futuro(a) aprovado(a)';
+    return raw.trim().split(/\s+/)[0];
+  }, [profile.warName, profile.name]);
 
   const sendMessage = async (textToSend?: string) => {
     const query = (textToSend ?? input).trim();
@@ -119,8 +129,8 @@ export default function CopilotTab() {
         studentProfile: {
           warName: profile.warName,
           name: profile.name,
-          targetExamTitle: profile.targetExamTitle,
-          targetBanca: profile.targetBanca,
+          targetExamTitle: activeExam.title,
+          targetBanca: activeExam.banca,
           weakSubject: profile.weakSubject,
           focusSubjects: profile.focusSubjects,
         },
@@ -168,16 +178,16 @@ export default function CopilotTab() {
       .find((m) => m.sender === 'user');
     const front =
       prevUserMsg?.text ||
-      `[${activeExam.banca}] Revisão Tutor IA — ${activeExam.title}`;
+      `[${examLabel}] Revisão Tutor IA — ${activeExam.banca}`;
     const cleanBack = stripMarkdown(msg.text).slice(0, 650);
 
     addFlashcard({
       subjectName: activeExam.subjects[0]?.name || 'Tutor IA',
-      topicName: `Tutor IA • ${activeExam.banca}`,
+      topicName: `Tutor IA • ${examLabel}`,
       front,
       back: cleanBack,
       nextReviewDate: new Date().toISOString().split('T')[0],
-      tags: [activeExam.banca, 'Tutor IA'],
+      tags: [getExamFamilyTag(activeExam), examLabel, activeExam.banca, 'Tutor IA'],
     });
     haptics.notifySuccess();
     setSavedMsgIds((prev) => [...prev, msg.id]);
@@ -203,40 +213,60 @@ export default function CopilotTab() {
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ScreenHeader
-          title="Tutor IA"
-          subtitle={
-            !hasActivePlan
-              ? `Especialista ${activeExam.banca} • ${remainingFreeCopilot} consultas grátis`
-              : `Especialista ${activeExam.banca} • Argus`
-          }
-          rightSlot={
-            messages.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Limpar histórico de conversa"
-                hitSlop={8}
-                onPress={() => {
-                  haptics.tapLight();
-                  setLastFailedQuery(null);
-                  clearCopilotMessages();
-                }}
-                style={({ pressed }) => [
-                  styles.clearBtn,
-                  {
-                    backgroundColor: colors.bgElevated,
-                    borderColor: colors.borderStrong,
-                  },
-                  pressed && { opacity: 0.75, transform: [{ scale: 0.95 }] },
-                ]}
+        <ArgusTopBar showExamContext />
+
+        {/* Faixa de status alinhada ao design system */}
+        <View
+          style={[
+            styles.statusStrip,
+            {
+              backgroundColor: isDark
+                ? 'rgba(15, 23, 42, 0.72)'
+                : 'rgba(248, 250, 252, 0.9)',
+              borderBottomColor: colors.borderSubtle,
+            },
+          ]}
+        >
+          <View style={styles.statusLeft}>
+            <Badge label="Tutor IA" tone="green" hasDot />
+            <Badge label={activeExam.banca} tone="brand" />
+            {!hasActivePlan ? (
+              <Text
+                style={[styles.quotaText, { color: colors.textMuted }]}
+                numberOfLines={1}
               >
-                <Trash2 size={16} color={colors.textSecondary} />
-              </Pressable>
-            ) : (
-              <Badge label="Online" tone="green" hasDot />
-            )
-          }
-        />
+                {remainingFreeCopilot} grátis
+              </Text>
+            ) : null}
+          </View>
+          {messages.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Limpar histórico de conversa"
+              hitSlop={8}
+              onPress={() => {
+                haptics.tapLight();
+                setLastFailedQuery(null);
+                clearCopilotMessages();
+              }}
+              style={({ pressed }) => [
+                styles.clearBtn,
+                {
+                  backgroundColor: colors.bgElevated,
+                  borderColor: colors.borderStrong,
+                },
+                pressed && { opacity: 0.75, transform: [{ scale: 0.95 }] },
+              ]}
+            >
+              <Trash2 size={14} color={colors.textSecondary} />
+              <Text
+                style={[styles.clearLabel, { color: colors.textSecondary }]}
+              >
+                Limpar
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
 
         <KeyboardAvoidingView
           style={styles.flex}
@@ -247,55 +277,58 @@ export default function CopilotTab() {
             ref={scrollRef}
             contentContainerStyle={styles.chatScroll}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
             onContentSizeChange={() =>
               scrollRef.current?.scrollToEnd({ animated: true })
             }
           >
             {messages.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <LinearGradient
-                  colors={colors.gradientCyanBlue}
-                  style={styles.botAvatar}
-                >
-                  <BrainCircuit size={26} color="#FFFFFF" />
-                </LinearGradient>
-                <GoogleAIEngineBadge variant="hero" />
-                <Text
-                  style={[styles.emptyTitle, { color: colors.textPrimary }]}
-                >
-                  Olá, {profile.warName || 'Concurseiro(a)'}!
-                </Text>
-                <Text
-                  style={[styles.emptySub, { color: colors.textSecondary }]}
-                >
-                  Tire dúvidas de qualquer artigo de lei, súmula do STF/STJ ou pegadinha recorrente no edital {activeExam.title}.
-                </Text>
+              <View style={styles.emptyWrap}>
+                <Card hero variant="passport" style={styles.heroCard}>
+                  <View style={styles.heroTopRow}>
+                    <View style={styles.heroBrandRow}>
+                      <ArgusLogo size={42} variant="squircle" forceDark />
+                      <View style={styles.heroTitleCol}>
+                        <Text style={styles.heroEyebrow}>
+                          INTELIGÊNCIA • {examLabel.toUpperCase()}
+                        </Text>
+                        <Text style={styles.heroTitle}>
+                          Olá, {displayName}!
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
 
-                <View style={styles.suggestionsList}>
-                  {suggestions.map((s) => (
-                    <Pressable
-                      key={s}
-                      onPress={() => sendMessage(s)}
-                      style={[
-                        styles.suggestionChip,
-                        {
-                          backgroundColor: colors.bgCard,
-                          borderColor: colors.borderSubtle,
-                        },
-                      ]}
-                    >
-                      <Sparkles size={14} color={colors.accentPrimary} />
-                      <Text
-                        style={[
-                          styles.suggestionText,
-                          { color: colors.textPrimary },
+                  <GoogleAIEngineBadge variant="hero" />
+
+                  <Text style={styles.heroSub}>
+                    Especialista calibrado para {activeExam.title} (
+                    {activeExam.banca}). Tire dúvidas de artigos, jurisprudência,
+                    cálculos ou pegadinhas sem sair do seu edital.
+                  </Text>
+
+                  <View style={styles.heroSuggestions}>
+                    <Text style={styles.suggestionsHeader}>
+                      SUGESTÕES PARA {examLabel.toUpperCase()}
+                    </Text>
+                    {suggestions.map((s) => (
+                      <Pressable
+                        key={s}
+                        onPress={() => sendMessage(s)}
+                        style={({ pressed }) => [
+                          styles.suggestionRow,
+                          pressed && { opacity: 0.85, transform: [{ scale: 0.985 }] },
                         ]}
                       >
-                        {s}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                        <View style={styles.suggestionIconBox}>
+                          <Sparkles size={14} color="#38BDF8" />
+                        </View>
+                        <Text style={styles.suggestionText}>{s}</Text>
+                        <ChevronRight size={15} color="#64748B" />
+                      </Pressable>
+                    ))}
+                  </View>
+                </Card>
               </View>
             ) : (
               messages.map((msg, idx) => {
@@ -304,39 +337,52 @@ export default function CopilotTab() {
                 const isSavedCard = savedMsgIds.includes(msg.id);
                 const isLastMessage = idx === messages.length - 1;
 
+                if (isUser) {
+                  return (
+                    <View key={msg.id} style={styles.userRow}>
+                      <LinearGradient
+                        colors={colors.gradientPrimary}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.userBubble}
+                      >
+                        <Text style={styles.userBubbleText}>{msg.text}</Text>
+                      </LinearGradient>
+                    </View>
+                  );
+                }
+
                 return (
-                  <View
-                    key={msg.id}
-                    style={[
-                      styles.bubble,
-                      isUser
-                        ? [
-                            styles.userBubble,
-                            { backgroundColor: colors.accentPrimary },
-                          ]
-                        : [
-                            styles.botBubble,
-                            {
-                              backgroundColor: colors.bgCard,
-                              borderColor: isErrorMsg
-                                ? 'rgba(225, 29, 72, 0.35)'
-                                : colors.borderSubtle,
-                            },
-                          ],
-                    ]}
-                  >
-                    {isUser ? (
-                      <Text style={[styles.bubbleText, { color: '#FFFFFF' }]}>
-                        {msg.text}
-                      </Text>
-                    ) : (
+                  <View key={msg.id} style={styles.botRow}>
+                    <View style={styles.botMarkCol}>
+                      <ArgusLogo size={26} variant="squircle" />
+                    </View>
+                    <View
+                      style={[
+                        styles.botBubble,
+                        {
+                          backgroundColor: colors.bgCard,
+                          borderColor: isErrorMsg
+                            ? 'rgba(225, 29, 72, 0.35)'
+                            : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <View style={styles.botHeaderRow}>
+                        <Text
+                          style={[
+                            styles.botAuthor,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          Argus IA • {examLabel}
+                        </Text>
+                      </View>
                       <FormattedText
                         content={msg.text}
                         color={isErrorMsg ? colors.accentRed : colors.textPrimary}
                       />
-                    )}
 
-                    {!isUser ? (
                       <View style={styles.botFooterActions}>
                         {msg.quickAction ? (
                           <Pressable
@@ -410,78 +456,92 @@ export default function CopilotTab() {
                           </Pressable>
                         ) : null}
                       </View>
-                    ) : null}
+                    </View>
                   </View>
                 );
               })
             )}
 
             {sending ? (
-              <View
-                style={[
-                  styles.bubble,
-                  styles.botBubble,
-                  styles.typingRow,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.borderSubtle,
-                  },
-                ]}
-              >
-                <ActivityIndicator size="small" color={colors.accentPrimary} />
-                <Text
-                  style={[styles.typingText, { color: colors.textSecondary }]}
+              <View style={styles.botRow}>
+                <View style={styles.botMarkCol}>
+                  <ArgusLogo size={26} variant="squircle" />
+                </View>
+                <View
+                  style={[
+                    styles.botBubble,
+                    styles.typingRow,
+                    {
+                      backgroundColor: colors.bgCard,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
                 >
-                  Consultando base jurídica e motor IA...
-                </Text>
+                  <ActivityIndicator size="small" color={colors.accentPrimary} />
+                  <Text
+                    style={[styles.typingText, { color: colors.textSecondary }]}
+                  >
+                    Analisando edital {examLabel} e jurisprudência…
+                  </Text>
+                </View>
               </View>
             ) : null}
           </ScrollView>
 
+          {/* Barra flutuante em cápsula */}
           <View
             style={[
-              styles.inputBar,
+              styles.inputDock,
               {
-                borderTopColor: colors.borderSubtle,
-                backgroundColor: colors.bgSurface,
+                backgroundColor: colors.bgCanvas,
               },
             ]}
           >
-            <TextInput
+            <View
               style={[
-                styles.textInput,
+                styles.inputCapsule,
                 {
-                  backgroundColor: colors.bgElevated,
+                  backgroundColor: colors.bgSurface,
                   borderColor: colors.borderStrong,
-                  color: colors.textPrimary,
                 },
-              ]}
-              placeholder="Digite sua dúvida jurídica ou de edital..."
-              placeholderTextColor={colors.textMuted}
-              value={input}
-              onChangeText={setInput}
-              multiline
-              maxLength={1200}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Enviar pergunta para o Tutor IA"
-              onPress={() => sendMessage()}
-              disabled={sending || !input.trim()}
-              style={({ pressed }) => [
-                styles.sendBtn,
-                { backgroundColor: colors.accentPrimary },
-                (!input.trim() || sending) && styles.sendDisabled,
-                pressed &&
-                  !sending &&
-                  Boolean(input.trim()) && {
-                    opacity: 0.85,
-                    transform: [{ scale: 0.96 }],
-                  },
+                isDark ? styles.capsuleShadowDark : styles.capsuleShadowLight,
               ]}
             >
-              <Send size={18} color="#FFFFFF" />
-            </Pressable>
+              <TextInput
+                style={[styles.textInput, { color: colors.textPrimary }]}
+                placeholder={`Pergunte sobre ${examLabel}…`}
+                placeholderTextColor={colors.textMuted}
+                value={input}
+                onChangeText={setInput}
+                multiline
+                maxLength={1200}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Enviar pergunta para o Tutor IA"
+                onPress={() => sendMessage()}
+                disabled={sending || !input.trim()}
+                style={({ pressed }) => [
+                  styles.sendBtnWrap,
+                  (!input.trim() || sending) && styles.sendDisabled,
+                  pressed &&
+                    !sending &&
+                    Boolean(input.trim()) && {
+                      opacity: 0.88,
+                      transform: [{ scale: 0.94 }],
+                    },
+                ]}
+              >
+                <LinearGradient
+                  colors={colors.gradientPrimary}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.sendBtn}
+                >
+                  <Send size={17} color="#FFFFFF" />
+                </LinearGradient>
+              </Pressable>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -492,82 +552,169 @@ export default function CopilotTab() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
-  clearBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    borderWidth: 1,
+  statusStrip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  statusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  quotaText: {
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  clearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  clearLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    fontWeight: '700',
   },
   chatScroll: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
     gap: 12,
     flexGrow: 1,
   },
-  emptyBox: {
+  emptyWrap: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 20,
+    paddingVertical: 6,
+  },
+  heroCard: {
+    gap: 14,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
   },
-  botAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
+  heroTitleCol: {
+    gap: 2,
   },
-  emptyTitle: {
+  heroEyebrow: {
+    fontFamily: fonts.extrabold,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: '#38BDF8',
+  },
+  heroTitle: {
     fontFamily: fonts.extrabold,
     fontSize: fontSize.xl,
     fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
   },
-  emptySub: {
+  heroSub: {
     fontFamily: fonts.regular,
     fontSize: fontSize.sm,
-    textAlign: 'center',
     lineHeight: 20,
-    paddingHorizontal: 12,
+    color: '#CBD5E1',
   },
-  suggestionsList: {
-    width: '100%',
+  heroSuggestions: {
     gap: 8,
-    marginTop: 8,
+    marginTop: 4,
   },
-  suggestionChip: {
+  suggestionsHeader: {
+    fontFamily: fonts.extrabold,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: '#94A3B8',
+    marginBottom: 2,
+  },
+  suggestionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1,
-    borderRadius: radius.md,
     padding: 12,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  suggestionIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   suggestionText: {
     flex: 1,
     fontFamily: fonts.semibold,
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+    color: '#F1F5F9',
   },
-  bubble: {
+  userRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  userBubble: {
+    maxWidth: '84%',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: radius.lg,
+    borderBottomRightRadius: 4,
+  },
+  userBubbleText: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.base,
+    lineHeight: 21,
+    color: '#FFFFFF',
+  },
+  botRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  botMarkCol: {
+    paddingTop: 4,
+  },
+  botBubble: {
+    flex: 1,
     maxWidth: '88%',
     padding: 13,
     borderRadius: radius.lg,
+    borderTopLeftRadius: 4,
+    borderWidth: 1,
     gap: 8,
   },
-  userBubble: {
-    alignSelf: 'flex-end',
-    borderBottomRightRadius: 4,
+  botHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  botBubble: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontFamily: fonts.regular,
-    fontSize: fontSize.base,
-    lineHeight: 22,
+  botAuthor: {
+    fontFamily: fonts.extrabold,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   botFooterActions: {
     flexDirection: 'row',
@@ -598,31 +745,55 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: fontSize.xs,
   },
-  inputBar: {
+  inputDock: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
+  inputCapsule: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
-    padding: 12,
-    borderTopWidth: 1,
+    gap: 8,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 6,
+    borderRadius: 24,
+    borderWidth: 1,
+  },
+  capsuleShadowLight: {
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  capsuleShadowDark: {
+    shadowColor: '#000000',
+    shadowOpacity: 0.42,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
   textInput: {
     flex: 1,
     maxHeight: 108,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    minHeight: 36,
+    paddingVertical: 6,
     fontFamily: fonts.regular,
     fontSize: fontSize.base,
   },
+  sendBtnWrap: {
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendDisabled: {
-    opacity: 0.45,
+    opacity: 0.42,
   },
 });

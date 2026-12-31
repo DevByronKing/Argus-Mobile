@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -18,35 +18,54 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { MOCK_FULL_EXAMS } from '@/lib/data/mockExams';
-import { BANCAS_LIST } from '@/lib/onboardingCatalog';
-import { BANCA_QUESTION_COUNTS } from '@/lib/questions';
+import {
+  flashcardMatchesExam,
+  getExamFamily,
+  getExamQuestionInstitutionFilter,
+  getExamShortLabel,
+  mistakeMatchesExam,
+  mockExamMatchesExam,
+} from '@/lib/examScope';
 import { getDueCards } from '@/lib/sm2';
-import { haptics } from '@/services/haptics';
-import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 export default function TrainTab() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const profile = useAuthStore((s) => s.studentProfile);
+  const activeExam = useStudyStore((s) => s.activeExam);
   const flashcards = useStudyStore((s) => s.flashcards);
   const mistakes = useStudyStore((s) => s.mistakes);
 
-  const [selectedBanca, setSelectedBanca] = useState<string>(
-    profile.targetBanca || 'Todas'
+  const examFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+  const institutionFilter = useMemo(
+    () => getExamQuestionInstitutionFilter(activeExam),
+    [activeExam]
   );
 
-  const dueCount = useMemo(() => getDueCards(flashcards).length, [flashcards]);
+  const dueCount = useMemo(
+    () =>
+      getDueCards(flashcards.filter((c) => flashcardMatchesExam(c, activeExam)))
+        .length,
+    [flashcards, activeExam]
+  );
   const pendingMistakes = useMemo(
-    () => mistakes.filter((m) => !m.isOvercome).length,
-    [mistakes]
+    () =>
+      mistakes.filter((m) => !m.isOvercome && mistakeMatchesExam(m, activeExam))
+        .length,
+    [mistakes, activeExam]
+  );
+  const scopedMocksCount = useMemo(
+    () =>
+      MOCK_FULL_EXAMS.filter((m) => mockExamMatchesExam(m, activeExam)).length,
+    [activeExam]
   );
 
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ArgusTopBar showExamContext={false} />
+        <ArgusTopBar showExamContext />
 
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.pageHead}>
@@ -54,7 +73,7 @@ export default function TrainTab() {
               Pilar Praticar
             </Text>
             <Text style={[styles.pageSub, { color: colors.textMuted }]}>
-              Simulador de questões, simulados cronometrados, SM-2 e Modo Revanche.
+              Treino direcionado exclusivamente para {examLabel} ({activeExam.banca}).
             </Text>
           </View>
 
@@ -69,7 +88,7 @@ export default function TrainTab() {
                 <Crosshair size={22} color={colors.accentPrimary} />
               </View>
               <Badge
-                label={`${BANCA_QUESTION_COUNTS.Total} questões auditadas`}
+                label={`${examLabel} • ${activeExam.banca}`}
                 tone="brand"
                 hasDot
               />
@@ -79,50 +98,20 @@ export default function TrainTab() {
               Simulador de Questões
             </Text>
             <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
-              Com tesoura de eliminação, zoom de fonte e Diagnóstico Cognitivo com IA.
+              Filtrado automaticamente para {activeExam.title} com tesoura de eliminação e Diagnóstico IA.
             </Text>
 
-            <View style={styles.chipsRow}>
-              {['Todas', ...BANCAS_LIST].map((banca) => {
-                const active = selectedBanca === banca;
-                return (
-                  <Pressable
-                    key={banca}
-                    onPress={() => {
-                      haptics.tapLight();
-                      setSelectedBanca(banca);
-                    }}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: active
-                          ? colors.accentPrimary
-                          : colors.bgSurface,
-                        borderColor: active
-                          ? colors.accentPrimary
-                          : colors.borderStrong,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        { color: active ? '#FFFFFF' : colors.textSecondary },
-                      ]}
-                    >
-                      {banca}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             <Button
-              title={`Iniciar Simulador (${selectedBanca})`}
+              title={`Treinar ${examLabel} (${activeExam.banca})`}
               onPress={() =>
                 router.push({
                   pathname: '/simulator',
-                  params: { banca: selectedBanca },
+                  params: {
+                    banca: activeExam.banca,
+                    ...(institutionFilter
+                      ? { institution: institutionFilter }
+                      : {}),
+                  },
                 })
               }
             />
@@ -150,14 +139,14 @@ export default function TrainTab() {
                     Simulados Cronometrados
                   </Text>
                   <Badge
-                    label={`${MOCK_FULL_EXAMS.length} cadernos`}
+                    label={`${scopedMocksCount || 1} caderno${scopedMocksCount === 1 ? '' : 's'}`}
                     tone="amber"
                   />
                 </View>
                 <Text
                   style={[styles.moduleSub, { color: colors.textSecondary }]}
                 >
-                  Banco oficial ao vivo + cadernos auditados por órgão, Folha de Respostas e penalidade Cebraspe 1x1.
+                  Simulado direcionado para {examLabel} ({activeExam.banca}), Folha de Respostas e correção oficial.
                 </Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} />
@@ -295,7 +284,7 @@ export default function TrainTab() {
                 <Text
                   style={[styles.moduleSub, { color: colors.textSecondary }]}
                 >
-                  Os 8 arquétipos de distratores e a Regra de Ouro contra Cebraspe, FGV, FCC e Vunesp.
+                  Os 8 arquétipos de distratores e a Regra de Ouro contra a banca {activeExam.banca}.
                 </Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} />
@@ -321,14 +310,26 @@ export default function TrainTab() {
                   <Text
                     style={[styles.moduleTitle, { color: colors.textPrimary }]}
                   >
-                    TAF PRF & Etapas Pós-Prova
+                    {examFamily === 'prf'
+                      ? 'TAF & Etapas Pós-Prova (PRF)'
+                      : examFamily === 'bacen'
+                        ? 'Etapas Pós-Prova • BACEN 2027'
+                        : examFamily === 'ebserh'
+                          ? 'Etapas Pós-Prova • EBSERH'
+                          : 'TAF & Etapas Pós-Prova'}
                   </Text>
-                  <Badge label="2027" tone="green" />
+                  <Badge label={examLabel} tone="green" />
                 </View>
                 <Text
                   style={[styles.moduleSub, { color: colors.textSecondary }]}
                 >
-                  Calculadora oficial dos 5 testes (Anexo III PRF 2021) e checklists PRF / BACEN 2027.
+                  {examFamily === 'prf'
+                    ? 'Calculadora dos 5 testes (Anexo III PRF 2021) e cronograma pós-prova PRF.'
+                    : examFamily === 'bacen'
+                      ? 'Prova de Títulos (10 pts), Sindicância de Vida Pregressa e PROCAP.'
+                      : examFamily === 'ebserh'
+                        ? 'Prova de Títulos, Heteroidentificação, Avaliação PcD e Admissão CLT.'
+                        : 'Etapas pós-prova e checklists organizados por concurso.'}
                 </Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} />

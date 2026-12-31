@@ -40,7 +40,15 @@ import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { useNeuralAudioPlayer } from '@/hooks/useNeuralAudioPlayer';
 import { INITIAL_EXAMS, INITIAL_VADE_MECUM, TRAP_CHALLENGES } from '@/lib/data/initialData';
-import { PRF_BACEN_2027_EXAMS } from '@/lib/data/prfBacenEditais';
+import {
+  getExamFamily,
+  getExamFamilyTag,
+  getExamQuestionInstitutionFilter,
+  getExamShortLabel,
+  trapMatchesExam,
+  vadeMecumMatchesExam,
+  type ExamFamily,
+} from '@/lib/examScope';
 import {
   STUDY_CYCLE_METHODS,
   generateDynamicSchedule,
@@ -200,19 +208,37 @@ export default function StudyTab() {
     return Array.from(map.values());
   }, [customExams, globalCatalogExams]);
 
+  const examFamily: ExamFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const [lastTrapExamId, setLastTrapExamId] = useState(activeExam.id);
+  if (activeExam.id !== lastTrapExamId) {
+    setLastTrapExamId(activeExam.id);
+    setTrapIndex(0);
+    setTrapRevealed(false);
+  }
+
   const filteredLaws = useMemo(() => {
     const q = lawSearch.trim().toLowerCase();
-    if (!q) return INITIAL_VADE_MECUM;
-    return INITIAL_VADE_MECUM.filter(
+    const scoped = INITIAL_VADE_MECUM.filter((art) =>
+      vadeMecumMatchesExam(art, activeExam)
+    );
+    if (!q) return scoped;
+    return scoped.filter(
       (art) =>
         art.diploma.toLowerCase().includes(q) ||
         art.title.toLowerCase().includes(q) ||
         art.numberStr.toLowerCase().includes(q) ||
         art.text.toLowerCase().includes(q)
     );
-  }, [lawSearch]);
+  }, [lawSearch, activeExam]);
 
-  const currentTrap = TRAP_CHALLENGES[trapIndex % TRAP_CHALLENGES.length];
+  const scopedTraps = useMemo(() => {
+    const matched = TRAP_CHALLENGES.filter((t) =>
+      trapMatchesExam(t, activeExam)
+    );
+    return matched.length > 0 ? matched : TRAP_CHALLENGES;
+  }, [activeExam]);
+
+  const currentTrap = scopedTraps[trapIndex % Math.max(1, scopedTraps.length)];
 
   const readUriAsBase64 = async (uri: string): Promise<string> => {
     const blob = await fetch(uri).then((r) => r.blob());
@@ -354,7 +380,7 @@ export default function StudyTab() {
       front: `[${art.diploma} • ${art.numberStr}] ${art.title}: o que diz a lei seca e qual a pegadinha?`,
       back: `${art.text}\n⚠️ ${art.bancaTrapNote}`,
       nextReviewDate: new Date().toISOString().split('T')[0],
-      tags: art.tags,
+      tags: [getExamFamilyTag(activeExam), ...(art.tags || [])],
     });
     setSavedLawIds((prev) => [...prev, art.id]);
   };
@@ -438,7 +464,7 @@ export default function StudyTab() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {segment === 'edital' && (
             <View style={styles.listGap}>
-              <Card style={{ padding: 12, gap: 8 }}>
+              <Card style={{ padding: 12, gap: 10 }}>
                 <View style={styles.rowBetween}>
                   <Text
                     style={{
@@ -448,40 +474,40 @@ export default function StudyTab() {
                       letterSpacing: 0.4,
                     }}
                   >
-                    FOCO 2027 • PRF & BACEN (TODOS OS CARGOS)
+                    FOCO BETA • 3 CONCURSOS
                   </Text>
-                  <Badge label="7 Editais" tone="cyan" />
+                  <Badge
+                    label={`${INITIAL_EXAMS.length} editais`}
+                    tone="cyan"
+                  />
                 </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 6 }}
-                >
-                  {PRF_BACEN_2027_EXAMS.map((ex) => {
-                    const active = activeExam.id === ex.id;
-                    const shortLabel = ex.id.includes('prf')
-                      ? 'PRF 2027'
-                      : ex.id.includes('p1')
-                        ? 'BACEN P1'
-                        : ex.id.includes('p2')
-                          ? 'BACEN P2'
-                          : ex.id.includes('p3')
-                            ? 'BACEN P3'
-                            : ex.id.includes('p4')
-                              ? 'BACEN P4'
-                              : ex.id.includes('tecnico')
-                                ? 'BACEN Técnico'
-                                : 'BACEN Proc.';
+
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {(
+                    [
+                      { id: 'prf', label: 'PRF' },
+                      { id: 'bacen', label: 'BACEN' },
+                      { id: 'ebserh', label: 'EBSERH' },
+                    ] as const
+                  ).map((fam) => {
+                    const active = examFamily === fam.id;
                     return (
                       <Pressable
-                        key={ex.id}
+                        key={fam.id}
                         onPress={() => {
                           haptics.tapLight();
-                          setActiveExam(ex);
+                          if (examFamily !== fam.id) {
+                            const firstInFam = INITIAL_EXAMS.find(
+                              (e) => getExamFamily(e) === fam.id
+                            );
+                            if (firstInFam) setActiveExam(firstInFam);
+                          }
                         }}
                         style={[
                           styles.cycleChip,
                           {
+                            flex: 1,
+                            alignItems: 'center',
                             backgroundColor: active
                               ? colors.accentPrimary
                               : colors.bgElevated,
@@ -497,12 +523,63 @@ export default function StudyTab() {
                             { color: active ? '#FFFFFF' : colors.textPrimary },
                           ]}
                         >
-                          {shortLabel}
+                          {fam.label}
                         </Text>
                       </Pressable>
                     );
                   })}
-                </ScrollView>
+                </View>
+
+                {INITIAL_EXAMS.filter((e) => getExamFamily(e) === examFamily)
+                  .length > 1 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6 }}
+                  >
+                    {INITIAL_EXAMS.filter(
+                      (e) => getExamFamily(e) === examFamily
+                    ).map((ex) => {
+                      const active = activeExam.id === ex.id;
+                      const cargoLabel = getExamShortLabel(ex)
+                        .replace(/^BACEN\s+/i, '')
+                        .replace(/^EBSERH\s+/i, '');
+                      return (
+                        <Pressable
+                          key={ex.id}
+                          onPress={() => {
+                            haptics.tapLight();
+                            setActiveExam(ex);
+                          }}
+                          style={[
+                            styles.cycleChip,
+                            {
+                              backgroundColor: active
+                                ? colors.accentPrimarySoft
+                                : colors.bgElevated,
+                              borderColor: active
+                                ? colors.accentPrimary
+                                : colors.borderSubtle,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.cycleChipText,
+                              {
+                                color: active
+                                  ? colors.accentPrimary
+                                  : colors.textSecondary,
+                              },
+                            ]}
+                          >
+                            {cargoLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
               </Card>
 
               <Card elevated style={styles.principalCard}>
@@ -652,7 +729,11 @@ export default function StudyTab() {
                     onPress={() => router.push('/guided-plan')}
                   />
                   <Button
-                    title="TAF & Etapas"
+                    title={
+                      examFamily === 'prf'
+                        ? 'TAF & Etapas PRF'
+                        : 'Etapas Pós-Prova'
+                    }
                     variant="secondary"
                     compact
                     style={{ flex: 1 }}
@@ -946,7 +1027,7 @@ export default function StudyTab() {
               >
                 <Search size={17} color={colors.textMuted} />
                 <TextInput
-                  placeholder="Buscar artigo, diploma ou tema (ex: Art. 37, CTN, LIA)..."
+                  placeholder="Buscar artigo, diploma ou tema..."
                   placeholderTextColor={colors.textMuted}
                   value={lawSearch}
                   onChangeText={setLawSearch}
@@ -1102,12 +1183,14 @@ export default function StudyTab() {
                   compact
                   onPress={() => {
                     const subj = inspectTopic?.subjectName;
+                    const inst = getExamQuestionInstitutionFilter(activeExam);
                     setInspectTopic(null);
                     router.push({
                       pathname: '/simulator',
                       params: {
                         banca: activeExam.banca,
                         subject: subj,
+                        ...(inst ? { institution: inst } : {}),
                       },
                     });
                   }}

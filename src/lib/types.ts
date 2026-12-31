@@ -6,6 +6,7 @@ export type ConcursoCategory =
   | 'fiscal'
   | 'tribunais'
   | 'administrativa'
+  | 'saude'
   | 'oab'
   | 'enem';
 
@@ -162,6 +163,8 @@ export type UserMetrics = {
   totalCorrect: number;
   globalAccuracy: number;
   streakDays: number;
+  lastActiveDate?: string | null;
+  activeDates?: string[];
   totalStudyMinutes?: number;
   flashcardsReviewed?: number;
   articlesRead?: number;
@@ -349,10 +352,18 @@ export type StudyPainPointId =
   | 'estagnado'
   | 'esquecimento';
 
+export type StudentGender =
+  | 'masculino'
+  | 'feminino'
+  | 'outro'
+  | 'prefiro_nao_informar';
+
 export interface StudentProfile {
   name: string;
   email?: string;
   warName?: string;
+  age?: number;
+  gender?: StudentGender;
   targetCareer:
     | 'policial'
     | 'fiscal'
@@ -360,6 +371,7 @@ export interface StudentProfile {
     | 'administrativa'
     | 'juridica'
     | 'controle'
+    | 'saude'
     | 'outra';
   targetExamTitle?: string;
   targetBanca?: string;

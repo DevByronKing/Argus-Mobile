@@ -189,18 +189,27 @@ test('computeTopicStatus assigns mastery status algorithmically from question st
   );
 });
 
-test('POPULAR_TARGETS includes rich Tribunais coverage and multi-career options', () => {
-  const tribunais = POPULAR_TARGETS.filter((t) => t.career === 'tribunais');
-  assert.ok(tribunais.length >= 6);
-  assert.ok(tribunais.some((t) => t.matchedExamId === 'exam-tjsp-2026'));
-  assert.ok(tribunais.some((t) => t.matchedExamId === 'exam-trt-2026'));
+test('POPULAR_TARGETS focuses strictly on PRF, BACEN, and EBSERH (10 cargos)', () => {
+  assert.equal(POPULAR_TARGETS.length, 10);
+  const prf = POPULAR_TARGETS.filter((t) => t.career === 'policial');
+  const bacen = POPULAR_TARGETS.filter((t) => t.career === 'controle');
+  const ebserh = POPULAR_TARGETS.filter((t) => t.career === 'saude');
+  assert.equal(prf.length, 1);
+  assert.equal(bacen.length, 6);
+  assert.equal(ebserh.length, 3);
+  assert.ok(prf.some((t) => t.matchedExamId === 'exam-prf-2027'));
+  assert.ok(bacen.some((t) => t.matchedExamId === 'exam-bacen-auditor-p1-2027'));
+  assert.ok(ebserh.some((t) => t.matchedExamId === 'exam-ebserh-adm-2027'));
 });
 
 test('onboarding helpers sanitize warName and match popular targets', () => {
   assert.equal(sanitizeWarName(' <Gavião   Real>'), 'Gavião Real');
-  const target = matchPopularTarget('Quero passar na Receita Federal Auditor');
+  const target = matchPopularTarget('Quero passar no BACEN Auditor Supervisão');
   assert.ok(target !== null);
   assert.equal(target?.banca, 'FGV');
+  const ebserh = matchPopularTarget('EBSERH Enfermagem Assistencial');
+  assert.ok(ebserh !== null);
+  assert.equal(ebserh?.matchedExamId, 'exam-ebserh-assist-2027');
 });
 
 test('flashcard gesture helpers block unflipped swipes and resolve left/right ratings', () => {

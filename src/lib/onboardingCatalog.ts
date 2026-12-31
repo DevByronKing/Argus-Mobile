@@ -12,46 +12,25 @@ export interface CareerOption {
 
 export const CAREER_OPTIONS: CareerOption[] = [
   {
-    id: 'fiscal',
-    label: 'Área Fiscal',
-    emoji: '📊',
-    subtitle: 'Receita Federal, SEFAZ, ISS',
-    defaultRole: 'Auditor Fiscal',
-  },
-  {
     id: 'policial',
-    label: 'Carreiras Policiais',
+    label: 'PRF 2027',
     emoji: '🚔',
-    subtitle: 'PF, PRF, Delegado, PC',
-    defaultRole: 'Agente / Delegado',
-  },
-  {
-    id: 'tribunais',
-    label: 'Tribunais',
-    emoji: '🏛️',
-    subtitle: 'TJ-SP, TRT, TRF, TSE, STJ',
-    defaultRole: 'Analista / Técnico Judiciário',
-  },
-  {
-    id: 'juridica',
-    label: 'Carreiras Jurídicas & OAB',
-    emoji: '⚖️',
-    subtitle: 'Magistratura, MP, Defensoria, OAB',
-    defaultRole: 'Juiz / Promotor / Advogado',
+    subtitle: 'Policial Rodoviário Federal (Cebraspe • Projetado)',
+    defaultRole: 'Policial Rodoviário Federal',
   },
   {
     id: 'controle',
-    label: 'Controle & Gestão',
-    emoji: '🔍',
-    subtitle: 'TCU, TCE, CGU, BACEN',
-    defaultRole: 'Auditor de Controle Externo',
+    label: 'BACEN 2027',
+    emoji: '🏦',
+    subtitle: 'Auditor (4 perfis), Técnico e Procurador',
+    defaultRole: 'Auditor / Técnico / Procurador',
   },
   {
-    id: 'administrativa',
-    label: 'Administrativa & Bancária',
-    emoji: '🛡️',
-    subtitle: 'INSS, CNU, Caixa, Banco do Brasil',
-    defaultRole: 'Técnico / Analista Administrativo',
+    id: 'saude',
+    label: 'EBSERH',
+    emoji: '🏥',
+    subtitle: 'Administrativa, Assistencial e Médica (FGV)',
+    defaultRole: 'Rede de Hospitais Universitários',
   },
 ];
 
@@ -68,132 +47,6 @@ export interface PopularTarget {
 }
 
 export const POPULAR_TARGETS: PopularTarget[] = [
-  // TRIBUNAIS (6)
-  {
-    title: 'TJ-SP - Escrevente Técnico Judiciário',
-    career: 'tribunais',
-    banca: 'Vunesp',
-    icon: '🏛️',
-    recommendedGuardian: 'raposa',
-    tag: 'Editais Contínuos SP • Capital & Interior',
-    description: 'Lei Seca literal, CPC, Processo Penal e Normas da Corregedoria.',
-    matchedExamId: 'exam-tjsp-2026',
-    keywords: ['tj-sp', 'tjsp', 'escrevente', 'vunesp'],
-  },
-  {
-    title: 'TRT - Analista e Técnico Judiciário (Regional do Trabalho)',
-    career: 'tribunais',
-    banca: 'FCC',
-    icon: '⚖️',
-    recommendedGuardian: 'coruja',
-    tag: 'Ondas Regionais FCC • TRT-2 / TRT-15',
-    description: 'Direito do Trabalho, Processo do Trabalho e Súmulas TST.',
-    matchedExamId: 'exam-trt-2026',
-    keywords: ['trt', 'trabalho', 'fcc'],
-  },
-  {
-    title: 'TRF - Tribunais Regionais Federais (1ª a 6ª Região)',
-    career: 'tribunais',
-    banca: 'FCC',
-    icon: '🏛️',
-    recommendedGuardian: 'coruja',
-    tag: 'Justiça Federal • Nível Superior',
-    description: 'Constitucional, Administrativo, CPC e Processo Penal Federal.',
-    matchedExamId: 'exam-trt-2026',
-    keywords: ['trf', 'tribunal regional federal'],
-  },
-  {
-    title: 'TSE Unificado & TREs - Técnico e Analista Eleitoral',
-    career: 'tribunais',
-    banca: 'Cebraspe',
-    icon: '🗳️',
-    recommendedGuardian: 'gaviao',
-    tag: 'Justiça Eleitoral • Nacional',
-    description: 'Código Eleitoral, Lei das Eleições e Administração Pública.',
-    matchedExamId: 'exam-trt-2026',
-    keywords: ['tse', 'tre', 'eleitoral'],
-  },
-  {
-    title: 'STJ & TST - Tribunais Superiores (Brasília)',
-    career: 'tribunais',
-    banca: 'Cebraspe',
-    icon: '🏛️',
-    recommendedGuardian: 'coruja',
-    tag: 'Remuneração Elite Judiciária',
-    description: 'Regimento Interno, Jurisprudência dos Tribunais Superiores.',
-    matchedExamId: 'exam-trt-2026',
-    keywords: ['stj', 'tst', 'superior', 'stf'],
-  },
-  {
-    title: 'TJ-RJ / TJ-MG / TJ-PR - Tribunais Estaduais',
-    career: 'tribunais',
-    banca: 'FGV',
-    icon: '📜',
-    recommendedGuardian: 'fenix',
-    tag: 'Forte tendência FGV nos TJs',
-    description: 'Casos práticos de Processo Civil, Penal e Organização Judiciária.',
-    matchedExamId: 'exam-tjsp-2026',
-    keywords: ['tj-rj', 'tjrj', 'tj-mg', 'tjmg', 'tj-pr', 'tjpr'],
-  },
-
-  // ÁREA FISCAL (4)
-  {
-    title: 'SEFAZ-SP & Fiscos Estaduais - Auditor Fiscal',
-    career: 'fiscal',
-    banca: 'FGV',
-    icon: '📊',
-    recommendedGuardian: 'gaviao',
-    tag: 'Edital Quente • R$ 31.850,00',
-    description: 'Direito Tributário, ICMS/IBS, Contabilidade Avançada e TI.',
-    matchedExamId: 'exam-sefaz-sp-2026',
-    keywords: ['sefaz', 'icms', 'auditor fiscal'],
-  },
-  {
-    title: 'Receita Federal - Auditor-Fiscal e Analista-Tributário',
-    career: 'fiscal',
-    banca: 'FGV',
-    icon: '🦅',
-    recommendedGuardian: 'gaviao',
-    tag: 'Concurso Nacional Estratégico',
-    description: 'Contabilidade Avançada, Auditoria e Legislação Aduaneira.',
-    matchedExamId: 'exam-sefaz-sp-2026',
-    keywords: ['receita federal', 'auditor-fiscal', 'rfb'],
-  },
-  {
-    title: 'ISS Capitais (SP / RJ / BH / Curitiba) - Auditor Fiscal',
-    career: 'fiscal',
-    banca: 'FGV',
-    icon: '🏙️',
-    recommendedGuardian: 'onca',
-    tag: 'Fiscos Municipais > R$ 28 mil',
-    description: 'CTN, ISSQN, Reforma Tributária e Auditoria Fiscal.',
-    matchedExamId: 'exam-sefaz-sp-2026',
-    keywords: ['iss', 'municipal', 'fazenda municipal'],
-  },
-  {
-    title: 'SEFAZ-RJ / SEFAZ-PR / SEFAZ-GO - Auditor de Rendas',
-    career: 'fiscal',
-    banca: 'FCC',
-    icon: '💼',
-    recommendedGuardian: 'gaviao',
-    tag: 'Editais Autorizados & Previstos',
-    description: 'Legislação Tributária Estadual, DFC, CPCs e TI Fiscal.',
-    matchedExamId: 'exam-sefaz-sp-2026',
-    keywords: ['sefaz-rj', 'sefaz-pr', 'sefaz-go'],
-  },
-
-  // CARREIRAS POLICIAIS (4)
-  {
-    title: 'Polícia Federal - Agente & Escrivão',
-    career: 'policial',
-    banca: 'Cebraspe',
-    icon: '🚔',
-    recommendedGuardian: 'lobo',
-    tag: 'Método 1 Errada Anula 1 Certa',
-    description: 'Penal, CPP, TI, RLM e Contabilidade sob pressão Cebraspe.',
-    matchedExamId: 'exam-pf-2026',
-    keywords: ['policia federal', 'agente', 'escrivao', 'pf'],
-  },
   {
     title: 'PRF 2027 — Policial Rodoviário Federal (Projetado)',
     career: 'policial',
@@ -203,99 +56,7 @@ export const POPULAR_TARGETS: PopularTarget[] = [
     tag: 'Base 2021 • CTB + TAF',
     description: '120 itens C/E (Blocos I, II e III), Física Aplicada e TAF completo.',
     matchedExamId: 'exam-prf-2027',
-    keywords: ['prf', 'rodoviaria', 'prf 2027'],
-  },
-  {
-    title: 'Polícia Civil (PC-SP / PC-RJ / PC-MG) - Investigador & Escrivão',
-    career: 'policial',
-    banca: 'Vunesp',
-    icon: '🕵️',
-    recommendedGuardian: 'onca',
-    tag: 'Editais Estaduais Recorrentes',
-    description: 'Direito Penal, Processual Penal, Criminologia e Medicina Legal.',
-    matchedExamId: 'exam-pf-2026',
-    keywords: ['policia civil', 'pc-sp', 'investigador', 'delegado'],
-  },
-  {
-    title: 'Polícia Penal (Federal SENAPPEN & Estaduais)',
-    career: 'policial',
-    banca: 'Cebraspe',
-    icon: '🛡️',
-    recommendedGuardian: 'leao',
-    tag: 'Execução Penal (LEP) & Direitos Humanos',
-    description: 'Lei 7.210/84, Penal e Direito Constitucional Policial.',
-    matchedExamId: 'exam-pf-2026',
-    keywords: ['policia penal', 'senappen', 'depen', 'lep'],
-  },
-
-  // CARREIRAS JURÍDICAS & OAB (4)
-  {
-    title: 'OAB - Exame de Ordem Unificado (1ª Fase)',
-    career: 'juridica',
-    banca: 'FGV',
-    icon: '⚖️',
-    recommendedGuardian: 'coruja',
-    tag: '3 Exames Anuais • 80 Questões',
-    description: 'Ética Profissional, Constitucional, Civil, Penal e Trabalho.',
-    matchedExamId: 'exam-oab-43',
-    keywords: ['oab', 'exame de ordem', 'advocacia'],
-  },
-  {
-    title: 'Magistratura Estadual & Federal (ENAM / TRFs / TJs)',
-    career: 'juridica',
-    banca: 'FGV',
-    icon: '⚖️',
-    recommendedGuardian: 'coruja',
-    tag: 'Exame Nacional da Magistratura',
-    description: 'Civil, Processo Civil, Penal, Constitucional e Humanística.',
-    matchedExamId: 'exam-oab-43',
-    keywords: ['magistratura', 'juiz', 'enam'],
-  },
-  {
-    title: 'Ministério Público & Defensoria Pública (MP / DPE / DPU)',
-    career: 'juridica',
-    banca: 'Cebraspe',
-    icon: '📜',
-    recommendedGuardian: 'fenix',
-    tag: 'Carreiras Essenciais à Justiça',
-    description: 'Tutela Coletiva, Penal, Processo Penal e Direitos Humanos.',
-    matchedExamId: 'exam-oab-43',
-    keywords: ['ministerio publico', 'promotor', 'defensoria', 'dpu'],
-  },
-  {
-    title: 'Advocacia Pública (AGU / PGEs / PGMs)',
-    career: 'juridica',
-    banca: 'Cebraspe',
-    icon: '🏛️',
-    recommendedGuardian: 'coruja',
-    tag: 'Procuradorias • Direito Público Puro',
-    description: 'Constitucional, Administrativo, Tributário, Financeiro e CPC.',
-    matchedExamId: 'exam-oab-43',
-    keywords: ['agu', 'pge', 'pgm', 'procurador'],
-  },
-
-  // CONTROLE & GESTÃO (3)
-  {
-    title: 'TCU & CGU - Auditor Federal de Controle Externo',
-    career: 'controle',
-    banca: 'FGV',
-    icon: '🔍',
-    recommendedGuardian: 'gaviao',
-    tag: 'AFO, Controle Externo & Auditoria',
-    description: 'Administração Financeira e Orçamentária, Licitações e Análise de Dados.',
-    matchedExamId: 'exam-sefaz-sp-2026',
-    keywords: ['tcu', 'cgu', 'controle externo'],
-  },
-  {
-    title: 'TCEs Estaduais (TCE-SP / TCE-RJ / TCE-MG) - Auditor',
-    career: 'controle',
-    banca: 'FCC',
-    icon: '📈',
-    recommendedGuardian: 'gaviao',
-    tag: 'Tribunais de Contas Estaduais',
-    description: 'Contabilidade Pública (MCASP), LRF e Direito Administrativo.',
-    matchedExamId: 'exam-sefaz-sp-2026',
-    keywords: ['tce', 'tribunal de contas'],
+    keywords: ['prf', 'rodoviaria', 'policial rodoviario'],
   },
   {
     title: 'BACEN 2027 — Auditor (Perfil 1: Supervisão do SFN)',
@@ -317,7 +78,7 @@ export const POPULAR_TARGETS: PopularTarget[] = [
     tag: 'Edital Oficial • 11/04/2027',
     description: '10 vagas (BSB) • Macro, Micro, Finanças, Estatística e Econometria.',
     matchedExamId: 'exam-bacen-auditor-p2-2027',
-    keywords: ['bacen', 'banco central', 'auditor', 'politica economica', 'economia', 'perfil 2'],
+    keywords: ['bacen', 'banco central', 'politica economica', 'economia', 'perfil 2'],
   },
   {
     title: 'BACEN 2027 — Auditor (Perfil 3: Inteligência de Dados)',
@@ -328,7 +89,7 @@ export const POPULAR_TARGETS: PopularTarget[] = [
     tag: 'Edital Oficial • 11/04/2027',
     description: '38 vagas (BSB/SP/RJ) • Dados, SQL, ETL, ML/IA, Estatística e LGPD.',
     matchedExamId: 'exam-bacen-auditor-p3-2027',
-    keywords: ['bacen', 'banco central', 'auditor', 'dados', 'ia', 'ml', 'perfil 3'],
+    keywords: ['bacen', 'banco central', 'dados', 'ia', 'ml', 'perfil 3'],
   },
   {
     title: 'BACEN 2027 — Auditor (Perfil 4: Segurança Cibernética)',
@@ -339,11 +100,11 @@ export const POPULAR_TARGETS: PopularTarget[] = [
     tag: 'Edital Oficial • 11/04/2027',
     description: '15 vagas (BSB) • Threat Intel, Cloud/K8s, AppSec, Zero Trust e Res. 4.893.',
     matchedExamId: 'exam-bacen-auditor-p4-2027',
-    keywords: ['bacen', 'banco central', 'auditor', 'seguranca cibernetica', 'cyber', 'perfil 4'],
+    keywords: ['bacen', 'banco central', 'seguranca cibernetica', 'cyber', 'perfil 4'],
   },
   {
     title: 'BACEN 2027 — Técnico (Suporte Técnico-Administrativo)',
-    career: 'administrativa',
+    career: 'controle',
     banca: 'FGV',
     icon: '📋',
     recommendedGuardian: 'coruja',
@@ -354,49 +115,47 @@ export const POPULAR_TARGETS: PopularTarget[] = [
   },
   {
     title: 'BACEN 2027 — Procurador (Projetado • AGU/Cebraspe)',
-    career: 'juridica',
+    career: 'controle',
     banca: 'Cebraspe',
     icon: '⚖️',
     recommendedGuardian: 'leao',
     tag: 'Autorizado • 20 Vagas',
     description: 'Certame AGU/Cebraspe • LC 179/21, PAS-BC, Lei 6.024/74 e Fazenda Pública.',
     matchedExamId: 'exam-bacen-procurador-2027',
-    keywords: ['bacen', 'banco central', 'procurador', 'agu', 'cebraspe'],
+    keywords: ['bacen', 'banco central', 'procurador', 'agu'],
   },
-
-  // ADMINISTRATIVA & BANCÁRIA (3)
   {
-    title: 'INSS - Técnico do Seguro Social',
-    career: 'administrativa',
-    banca: 'Cebraspe',
-    icon: '🛡️',
+    title: 'EBSERH — Área Administrativa (Projetado • FGV)',
+    career: 'saude',
+    banca: 'FGV',
+    icon: '📋',
+    recommendedGuardian: 'coruja',
+    tag: 'Rede HU • CLT • 60q FGV',
+    description: 'Português, Legislação EBSERH, SUS, Lei 13.303/16 e Gestão Hospitalar.',
+    matchedExamId: 'exam-ebserh-adm-2027',
+    keywords: ['ebserh', 'administrativa', 'assistente administrativo', 'analista administrativo'],
+  },
+  {
+    title: 'EBSERH — Área Assistencial (Projetado • FGV)',
+    career: 'saude',
+    banca: 'FGV',
+    icon: '🩺',
+    recommendedGuardian: 'raposa',
+    tag: 'Rede HU • Enfermagem / Multi',
+    description: 'SUS, Legislação EBSERH, NR-32, RDC 36/2013 e Assistência Segura.',
+    matchedExamId: 'exam-ebserh-assist-2027',
+    keywords: ['ebserh', 'assistencial', 'enfermeiro', 'enfermagem', 'tecnico de enfermagem'],
+  },
+  {
+    title: 'EBSERH — Área Médica (Projetado • FGV)',
+    career: 'saude',
+    banca: 'FGV',
+    icon: '⚕️',
     recommendedGuardian: 'leao',
-    tag: 'Déficit Crítico Nacional',
-    description: 'Seguridade Social (60% da prova) e Lei 8.112/90.',
-    matchedExamId: 'exam-inss-2026',
-    keywords: ['inss', 'seguro social', 'previdenciario'],
-  },
-  {
-    title: 'Caixa Econômica Federal - Técnico Bancário Novo',
-    career: 'administrativa',
-    banca: 'Cesgranrio',
-    icon: '💳',
-    recommendedGuardian: 'raposa',
-    tag: 'Edital Bancário Nacional',
-    description: 'Conhecimentos Bancários, Pix, SFN, Atendimento e TI.',
-    matchedExamId: 'exam-caixa-2026',
-    keywords: ['caixa', 'cef', 'tecnico bancario'],
-  },
-  {
-    title: 'Banco do Brasil - Escriturário (Agente Comercial & TI)',
-    career: 'administrativa',
-    banca: 'Cesgranrio',
-    icon: '💛',
-    recommendedGuardian: 'raposa',
-    tag: 'Nível Médio • Chamadas Rápidas',
-    description: 'Mercado Bancário, Vendas e Negociação, Informática e Matemática Financeira.',
-    matchedExamId: 'exam-caixa-2026',
-    keywords: ['banco do brasil', 'bb', 'escriturario'],
+    tag: 'Rede HU • 24h • CLT',
+    description: 'SUS, Legislação EBSERH, Sepse/ACLS, SINAN e Ética Médica.',
+    matchedExamId: 'exam-ebserh-med-2027',
+    keywords: ['ebserh', 'medica', 'medico', 'hospital'],
   },
 ];
 
@@ -522,9 +281,27 @@ export function matchPopularTarget(title?: string | null): PopularTarget | null 
   const exact = POPULAR_TARGETS.find((t) => t.title === title);
   if (exact) return exact;
   const normalized = normalizeText(title);
-  return (
-    POPULAR_TARGETS.find((t) =>
-      t.keywords.some((k) => normalized.includes(k))
-    ) || null
-  );
+  const tokens = new Set(normalized.split(/[^a-z0-9]+/).filter(Boolean));
+  let bestTarget: PopularTarget | null = null;
+  let bestScore = 0;
+
+  for (const target of POPULAR_TARGETS) {
+    let score = 0;
+    for (const k of target.keywords) {
+      const nk = normalizeText(k);
+      const matched =
+        nk.length <= 3 && !nk.includes(' ')
+          ? tokens.has(nk)
+          : normalized.includes(nk);
+      if (matched) {
+        score += nk.length;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestTarget = target;
+    }
+  }
+
+  return bestTarget;
 }

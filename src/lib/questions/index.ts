@@ -1,4 +1,5 @@
 import type { Question } from '../types';
+import { EBSERH_2027_QUESTIONS } from '../data/ebserhData.ts';
 import { CEBRASPE_QUESTIONS as BASE_CEBRASPE_QUESTIONS } from './cebraspeQuestions.ts';
 import { CESGRANRIO_QUESTIONS } from './cesgranrioQuestions.ts';
 import { FCC_QUESTIONS } from './fccQuestions.ts';
@@ -19,6 +20,7 @@ export const CEBRASPE_QUESTIONS: Question[] = [
 export const FGV_QUESTIONS: Question[] = [
   ...BASE_FGV_QUESTIONS,
   ...BACEN_2027_FGV_QUESTIONS,
+  ...EBSERH_2027_QUESTIONS,
 ];
 
 export {
@@ -28,6 +30,7 @@ export {
   PRF_2027_QUESTIONS,
   BACEN_2027_FGV_QUESTIONS,
   BACEN_PROCURADOR_2027_QUESTIONS,
+  EBSERH_2027_QUESTIONS,
 };
 
 export const ALL_OFFICIAL_QUESTIONS: Question[] = [

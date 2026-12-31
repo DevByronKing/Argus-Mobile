@@ -42,7 +42,14 @@ import {
   estimateSimulatedRank,
   type ExamAnswerItem,
 } from '@/lib/examScoring';
-import { BANCAS_LIST } from '@/lib/onboardingCatalog';
+import {
+  getExamFamily,
+  getExamFamilyTag,
+  getExamQuestionInstitutionFilter,
+  getExamShortLabel,
+  isFocusConcurso,
+  mockExamMatchesExam,
+} from '@/lib/examScope';
 import type {
   MockExam,
   MockExamAnswer,
@@ -64,13 +71,15 @@ function formatClock(totalSeconds: number): string {
 
 function shortInstitutionLabel(inst: string): string {
   const lower = inst.toLowerCase();
+  if (lower.includes('banco central') || lower.includes('bacen')) return 'BACEN';
+  if (lower.includes('ebserh')) return 'EBSERH';
+  if (lower.includes('rodoviária') || lower.includes('rodoviaria') || lower === 'prf') return 'PRF';
   if (lower.includes('receita federal')) return 'Receita Federal';
   if (lower.includes('ordem dos advogados') || lower.includes('oab')) return 'OAB';
   if (lower.includes('justiça de são paulo') || lower.includes('tj-sp')) return 'TJ-SP';
   if (lower.includes('trabalho') || lower.includes('trt')) return 'TRTs';
   if (lower.includes('caixa')) return 'Caixa';
   if (lower.includes('banco do brasil')) return 'Banco do Brasil';
-  if (lower.includes('rodoviária')) return 'PRF';
   if (lower.includes('polícia federal')) return 'PF';
   return inst;
 }
@@ -99,16 +108,24 @@ export default function MockExamScreen() {
   const { colors } = useAppTheme();
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
 
+  const activeExam = useStudyStore((s) => s.activeExam);
   const mockExamHistory = useStudyStore((s) => s.mockExamHistory);
   const recordMockExamResult = useStudyStore((s) => s.recordMockExamResult);
   const recordTopicAttempt = useStudyStore((s) => s.recordTopicAttempt);
   const addFlashcardsBatch = useStudyStore((s) => s.addFlashcardsBatch);
   const addMistake = useStudyStore((s) => s.addMistake);
 
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+  const examFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const institutionFilter = useMemo(
+    () => getExamQuestionInstitutionFilter(activeExam),
+    [activeExam]
+  );
+
   const [viewMode, setViewMode] = useState<'select' | 'in_progress' | 'result'>(
     'select'
   );
-  const [bancaFilter, setBancaFilter] = useState<string>('Todas');
+  const [showOtherFocusExams, setShowOtherFocusExams] = useState(false);
   const [liveExams, setLiveExams] = useState<MockExam[]>([]);
   const [loadingLiveExams, setLoadingLiveExams] = useState<boolean>(true);
   const [selectedExam, setSelectedExam] = useState<MockExam>(MOCK_FULL_EXAMS[0]);
@@ -146,19 +163,27 @@ export default function MockExamScreen() {
     };
   }, []);
 
-  const filteredLiveExams = useMemo(() => {
-    if (bancaFilter === 'Todas') return liveExams;
-    return liveExams.filter(
-      (ex) => ex.banca.toLowerCase() === bancaFilter.toLowerCase()
-    );
-  }, [liveExams, bancaFilter]);
+  const filteredLiveExams = useMemo(
+    () => liveExams.filter((ex) => getExamFamily(ex) === examFamily),
+    [liveExams, examFamily]
+  );
 
-  const filteredExams = useMemo(() => {
-    if (bancaFilter === 'Todas') return MOCK_FULL_EXAMS;
-    return MOCK_FULL_EXAMS.filter(
-      (ex) => ex.banca.toLowerCase() === bancaFilter.toLowerCase()
+  const scopedExams = useMemo(() => {
+    const matched = MOCK_FULL_EXAMS.filter((ex) =>
+      mockExamMatchesExam(ex, activeExam)
     );
-  }, [bancaFilter]);
+    return matched.length > 0
+      ? matched
+      : MOCK_FULL_EXAMS.filter((ex) => isFocusConcurso(ex));
+  }, [activeExam]);
+
+  const otherFocusExams = useMemo(
+    () =>
+      MOCK_FULL_EXAMS.filter(
+        (ex) => isFocusConcurso(ex) && !mockExamMatchesExam(ex, activeExam)
+      ),
+    [activeExam]
+  );
 
   const startExam = (exam: MockExam) => {
     if (!exam.isFreeDemo && !hasActivePlan) {
@@ -313,6 +338,7 @@ export default function MockExamScreen() {
       back: string;
       errorOriginQuestionId?: string;
       nextReviewDate: string;
+      tags?: string[];
     }[] = [];
 
     selectedExam.questions.forEach((q) => {
@@ -327,6 +353,7 @@ export default function MockExamScreen() {
           back: q.explanation,
           errorOriginQuestionId: q.id,
           nextReviewDate: today,
+          tags: [getExamFamilyTag(activeExam), q.banca],
         });
 
         if (chosen) {
@@ -1038,13 +1065,21 @@ export default function MockExamScreen() {
               Sprint Tático Cronometrado (10 Questões)
             </Text>
             <Text style={styles.sprintSub}>
-              Monte uma bateria cronometrada instantânea da sua banca-alvo com cálculo real de nota líquida e ranking.
+              Bateria cronometrada exclusiva de {examLabel} ({activeExam.banca}) com cálculo real de nota líquida e ranking.
             </Text>
             <Button
-              title={`Iniciar Sprint (${bancaFilter})`}
+              title={`Iniciar Sprint (${examLabel})`}
               variant="emerald"
               compact
-              onPress={() => startExam(buildSprintMockExam(bancaFilter))}
+              onPress={() =>
+                startExam(
+                  buildSprintMockExam(
+                    activeExam.banca,
+                    institutionFilter,
+                    examLabel
+                  )
+                )
+              }
             />
           </Card>
 
@@ -1074,39 +1109,12 @@ export default function MockExamScreen() {
             </Card>
           ) : null}
 
-          <View style={styles.filterRow}>
-            {['Todas', ...BANCAS_LIST].map((banca) => {
-              const active = bancaFilter === banca;
-              return (
-                <Pressable
-                  key={banca}
-                  onPress={() => {
-                    haptics.tapLight();
-                    setBancaFilter(banca);
-                  }}
-                  style={[
-                    styles.filterChip,
-                    {
-                      backgroundColor: active
-                        ? colors.accentPrimary
-                        : colors.bgSurface,
-                      borderColor: active
-                        ? colors.accentPrimary
-                        : colors.borderStrong,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      { color: active ? '#FFFFFF' : colors.textSecondary },
-                    ]}
-                  >
-                    {banca}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          <View style={styles.rowBetween}>
+            <Badge
+              label={`Foco ativo: ${examLabel} (${activeExam.banca})`}
+              tone="brand"
+              hasDot
+            />
           </View>
 
           {loadingLiveExams ? (
@@ -1114,7 +1122,7 @@ export default function MockExamScreen() {
               <View style={styles.rowGap}>
                 <ActivityIndicator size="small" color={colors.accentPrimary} />
                 <Text style={[styles.histSub, { color: colors.textSecondary }]}>
-                  Verificando cadernos homologados no servidor Argus (Supabase)...
+                  Verificando cadernos homologados de {examLabel} no servidor...
                 </Text>
               </View>
             </Card>
@@ -1124,7 +1132,7 @@ export default function MockExamScreen() {
                 <Text
                   style={[styles.sectionTitle, { color: colors.textPrimary }]}
                 >
-                  Banco Oficial do Servidor (Supabase Ao Vivo)
+                  Banco Oficial • {examLabel}
                 </Text>
                 <Badge label="OFICIAL • AO VIVO" tone="green" hasDot />
               </View>
@@ -1187,14 +1195,14 @@ export default function MockExamScreen() {
 
           <View style={{ gap: 4, marginTop: 4 }}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Simulados Auditados por Banca & Órgão
+              Simulados para {examLabel}
             </Text>
             <Text style={[styles.histSub, { color: colors.textMuted }]}>
-              Recortes temáticos no estilo de cada banca. Para cadernos integrais de 120 questões, importe a prova oficial pelo Painel Admin.
+              Cadernos temáticos no estilo {activeExam.banca} direcionados ao seu edital ativo.
             </Text>
           </View>
 
-          {filteredExams.map((exam) => {
+          {scopedExams.map((exam) => {
             const locked = !exam.isFreeDemo && !hasActivePlan;
             return (
               <Card key={exam.id} elevated style={styles.examCard}>
@@ -1262,6 +1270,69 @@ export default function MockExamScreen() {
               </Card>
             );
           })}
+
+          {otherFocusExams.length > 0 ? (
+            <View style={{ gap: 10, marginTop: 4 }}>
+              <Button
+                title={
+                  showOtherFocusExams
+                    ? 'Ocultar outros cadernos (PRF, BACEN e EBSERH)'
+                    : `Ver outros cadernos (PRF, BACEN e EBSERH) • ${otherFocusExams.length}`
+                }
+                variant="secondary"
+                compact
+                onPress={() => {
+                  haptics.tapLight();
+                  setShowOtherFocusExams((v) => !v);
+                }}
+              />
+              {showOtherFocusExams
+                ? otherFocusExams.map((exam) => {
+                    const locked = !exam.isFreeDemo && !hasActivePlan;
+                    return (
+                      <Card key={exam.id} style={styles.examCard}>
+                        <View style={styles.rowBetweenWrap}>
+                          <Badge
+                            label={`${exam.banca} • ${shortInstitutionLabel(exam.institution)}`}
+                            tone="brand"
+                          />
+                          <Badge
+                            label={
+                              locked
+                                ? 'EXCLUSIVO PRO'
+                                : exam.scoringRule === 'cebraspe_uma_anula_uma'
+                                  ? '1 ERRADA ANULA 1'
+                                  : 'LIBERADO'
+                            }
+                            tone={locked ? 'amber' : 'green'}
+                          />
+                        </View>
+                        <Text
+                          style={[styles.examTitle, { color: colors.textPrimary }]}
+                        >
+                          {exam.title}
+                        </Text>
+                        <Text
+                          style={[styles.examDesc, { color: colors.textSecondary }]}
+                        >
+                          {exam.description}
+                        </Text>
+                        <Button
+                          title={
+                            locked
+                              ? 'Desbloquear Simulado'
+                              : 'Iniciar Simulado'
+                          }
+                          variant="secondary"
+                          compact
+                          onPress={() => startExam(exam)}
+                        />
+                      </Card>
+                    );
+                  })
+                : null}
+            </View>
+          ) : null}
         </ScrollView>
       </SafeAreaView>
     </AmbientCanvas>

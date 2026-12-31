@@ -13,15 +13,28 @@ import {
   BANCA_PSYCHOMETRIC_PROFILES,
   PSYCHOMETRIC_DISTRACTORS,
 } from '@/lib/data/psychometrics';
+import {
+  getExamQuestionInstitutionFilter,
+  getExamShortLabel,
+} from '@/lib/examScope';
 import { haptics } from '@/services/haptics';
+import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 export default function PsychometricsScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const [selectedBanca, setSelectedBanca] = useState<
-    'Cebraspe' | 'FGV' | 'FCC' | 'Vunesp'
-  >('Cebraspe');
+  const activeExam = useStudyStore((s) => s.activeExam);
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+  const defaultBanca = activeExam.banca === 'FGV' ? 'FGV' : 'Cebraspe';
+  const [selectedBanca, setSelectedBanca] = useState<'Cebraspe' | 'FGV'>(
+    defaultBanca
+  );
+  const [lastExamBanca, setLastExamBanca] = useState(activeExam.banca);
+  if (activeExam.banca !== lastExamBanca) {
+    setLastExamBanca(activeExam.banca);
+    setSelectedBanca(defaultBanca);
+  }
 
   const bancaProfile = useMemo(
     () =>
@@ -35,13 +48,13 @@ export default function PsychometricsScreen() {
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
           title="Engenharia Reversa de Bancas"
-          subtitle="Psicometria educacional e antídotos contra distratores"
+          subtitle={`Psicometria • Foco ${examLabel}`}
           showBack
         />
 
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.bancaTabs}>
-            {(['Cebraspe', 'FGV', 'FCC', 'Vunesp'] as const).map((banca) => {
+            {(['Cebraspe', 'FGV'] as const).map((banca) => {
               const active = selectedBanca === banca;
               return (
                 <Pressable
@@ -69,6 +82,7 @@ export default function PsychometricsScreen() {
                     ]}
                   >
                     {banca}
+                    {activeExam.banca === banca ? ' • Ativa' : ''}
                   </Text>
                 </Pressable>
               );
@@ -108,12 +122,19 @@ export default function PsychometricsScreen() {
               title={`Treinar Questões ${bancaProfile.banca}`}
               variant="emerald"
               compact
-              onPress={() =>
+              onPress={() => {
+                const inst =
+                  bancaProfile.banca === activeExam.banca
+                    ? getExamQuestionInstitutionFilter(activeExam)
+                    : undefined;
                 router.push({
                   pathname: '/simulator',
-                  params: { banca: bancaProfile.banca },
-                })
-              }
+                  params: {
+                    banca: bancaProfile.banca,
+                    ...(inst ? { institution: inst } : {}),
+                  },
+                });
+              }}
               icon={<Crosshair size={15} color="#FFFFFF" />}
             />
           </Card>

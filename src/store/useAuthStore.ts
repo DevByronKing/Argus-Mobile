@@ -5,9 +5,11 @@ import {
   DEFAULT_STUDENT_PROFILE,
   normalizeGuardianId,
 } from '@/lib/guardians';
+import { extractOAuthTokenFromUrl } from '@/lib/oauthDeepLink';
 import { derivePlanFromUser } from '@/lib/planIntegrity';
 import type {
   AuthUser,
+  StudentGender,
   StudentProfile,
   SubscriptionPlan,
 } from '@/lib/types';
@@ -23,6 +25,8 @@ export interface OnboardingDraft {
   step: number;
   fullName: string;
   warName: string;
+  age?: number;
+  gender?: StudentGender;
   targetCareer: StudentProfile['targetCareer'];
   targetExamTitle: string;
   targetBanca: string;
@@ -66,6 +70,10 @@ interface AuthState {
     token: string,
     provider?: Exclude<AuthMethod, 'email'>
   ) => Promise<void>;
+  handleOAuthUrl: (
+    url: string,
+    provider?: Exclude<AuthMethod, 'email'>
+  ) => Promise<boolean>;
   setLastLoginMethod: (method: AuthMethod | null) => void;
   enterDemoMode: () => void;
   logout: () => Promise<void>;
@@ -293,6 +301,13 @@ export const useAuthStore = create<AuthState>()(
         }
         await secureStorage.setToken(token);
         await get().refreshSession();
+      },
+
+      handleOAuthUrl: async (url, provider) => {
+        const token = extractOAuthTokenFromUrl(url);
+        if (!token) return false;
+        await get().handleOAuthToken(token, provider);
+        return true;
       },
 
       setLastLoginMethod: (method) => {

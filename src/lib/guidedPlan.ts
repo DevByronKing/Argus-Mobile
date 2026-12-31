@@ -90,6 +90,14 @@ function getMinimumCutoffRules(exam: ExamNotice): string[] {
       'Foco em Direito do Sistema Financeiro, Administrativo, Constitucional, Processual Civil e Penal Econômico.',
     ];
   }
+  if (id.includes('ebserh')) {
+    return [
+      'Prova Objetiva (FGV • Base Nacional 02/03/04): 60 questões de múltipla escolha (5 alternativas).',
+      'Módulo Básico (30q): Língua Portuguesa (10) • Legislação EBSERH (5) • Políticas Públicas/SUS (15).',
+      'Módulo Específico (30q): Área Administrativa (Adm. Pública/Dir. Adm. 10 + Espec. 20) • Assistencial/Médica (Espec. 30).',
+      'Regime CLT (empresa pública vinculada ao MEC) + Avaliação de Títulos e Experiência.',
+    ];
+  }
   return [
     'Priorize os tópicos de maior peso (80/20) e acompanhe seu domínio no Edital Verticalizado.',
     'Combine questões comentadas, revisão SM-2 e simulados cronometrados toda semana.',
@@ -103,6 +111,9 @@ function getNoticeMeta(exam: ExamNotice): { badge: string; isProjected: boolean 
   }
   if (id.includes('bacen-procurador')) {
     return { badge: 'AUTORIZADO • AGU/CEBRASPE (PROJETADO)', isProjected: true };
+  }
+  if (id.includes('ebserh')) {
+    return { badge: 'EBSERH • FGV • REDE HU (PROJETADO)', isProjected: true };
   }
   if (id.includes('prf')) {
     return { badge: 'EDITAL PROJETADO • BASE PRF 2021', isProjected: true };

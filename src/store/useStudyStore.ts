@@ -7,13 +7,21 @@ import {
   INITIAL_FLASHCARDS,
   INITIAL_METRICS,
 } from '@/lib/data/initialData';
-import { INITIAL_MISTAKES } from '@/lib/data/mockExams';
+import { isFocusConcurso } from '@/lib/examScope';
 import {
   INITIAL_FREE_QUOTA_USAGE,
   type FreeQuotaFeature,
   type FreeQuotaUsage,
 } from '@/lib/freeQuota';
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  type NotificationPrefs,
+} from '@/lib/notificationCatalog';
 import { calculateNextReview, type SM2Quality } from '@/lib/sm2';
+import {
+  calculatePassProbability,
+  updateStreakOnActivity,
+} from '@/lib/studyStreak';
 import {
   computeTopicStatus,
   findMatchingTopicIds,
@@ -37,6 +45,15 @@ import type {
 import { generateUuidV4 } from '@/lib/uuid';
 import { editalApi } from '@/services/api';
 import { setHapticsEnabledFlag } from '@/services/haptics';
+
+const LEGACY_SEED_MISTAKE_IDS = new Set([
+  'mist-1',
+  'mist-2',
+  'mist-3',
+  'mistake-1',
+  'mistake-2',
+  'mistake-3',
+]);
 
 interface StudyState {
   activeExam: ExamNotice;
@@ -78,6 +95,7 @@ interface StudyState {
   }) => void;
 
   metrics: UserMetrics;
+  recordDailyActivity: () => void;
   recordQuestionResult: (
     isCorrect: boolean,
     banca?: string,
@@ -111,6 +129,8 @@ interface StudyState {
   dailyReminderEnabled: boolean;
   dailyReminderHour: number;
   setDailyReminder: (enabled: boolean, hour?: number) => void;
+  notificationPrefs: NotificationPrefs;
+  updateNotificationPrefs: (partial: Partial<NotificationPrefs>) => void;
 
   hapticsEnabled: boolean;
   setHapticsEnabled: (enabled: boolean) => void;
@@ -174,6 +194,75 @@ function applyMasteryToExam(
   };
 }
 
+function computeEditalMasteryPct(exam: ExamNotice): number {
+  let total = 0;
+  let score = 0;
+  for (const sub of exam.subjects || []) {
+    for (const top of sub.topics || []) {
+      total += 1;
+      if (top.status === 'Dominado') {
+        score += 1;
+      } else if (top.status === 'Instável') {
+        score += 0.5;
+      } else if (typeof top.accuracyRate === 'number' && top.accuracyRate > 0) {
+        score += Math.min(1, top.accuracyRate / 100) * 0.6;
+      }
+    }
+  }
+  return total > 0 ? Math.round((score / total) * 100) : 0;
+}
+
+function computeAverageMockPct(history: MockExamResult[]): number {
+  if (!history || history.length === 0) return 0;
+  const sum = history.reduce((acc, item) => acc + (item.percentage || 0), 0);
+  return Math.round(sum / history.length);
+}
+
+function withDailyActivity(metrics: UserMetrics): UserMetrics {
+  const streak = updateStreakOnActivity({
+    streakDays: metrics.streakDays || 0,
+    lastActiveDate: metrics.lastActiveDate,
+    activeDates: metrics.activeDates,
+  });
+  return {
+    ...metrics,
+    streakDays: streak.streakDays,
+    lastActiveDate: streak.lastActiveDate,
+    activeDates: streak.activeDates,
+  };
+}
+
+function normalizeBancaAlignment(
+  list: UserMetrics['bancaAlignment'],
+  banca: string | undefined,
+  isCorrect: boolean
+): UserMetrics['bancaAlignment'] {
+  if (!banca) return list;
+  const lower = banca.toLowerCase();
+  const exists = list.some((item) => item.banca.toLowerCase() === lower);
+  const baseList = exists
+    ? list
+    : [
+        ...list,
+        {
+          banca,
+          userProficiency: 0,
+          bancaRequirement: lower === 'fgv' ? 78 : 80,
+        },
+      ];
+  return baseList.map((item) => {
+    if (item.banca.toLowerCase() !== lower) return item;
+    if (item.userProficiency === 0) {
+      return { ...item, userProficiency: isCorrect ? 65 : 25 };
+    }
+    const delta = isCorrect ? 3 : -2;
+    return {
+      ...item,
+      userProficiency: Math.min(100, Math.max(5, item.userProficiency + delta)),
+    };
+  });
+}
+
 export const useStudyStore = create<StudyState>()(
   persist(
     (set, get) => ({
@@ -228,13 +317,14 @@ export const useStudyStore = create<StudyState>()(
 
       syncGlobalCatalog: async () => {
         const res = await editalApi.fetchGlobalEditais();
-        if (res.editais.length === 0) {
+        const focusedEditais = res.editais.filter((e) => isFocusConcurso(e));
+        if (focusedEditais.length === 0) {
           return { count: 0, source: 'offline' as const };
         }
         const now = new Date().toISOString();
         set((state) => {
           const stats = state.topicStats || {};
-          const syncedEditais = res.editais.map((e) =>
+          const syncedEditais = focusedEditais.map((e) =>
             applyMasteryToExam(e, stats)
           );
           const matchingActive = syncedEditais.find(
@@ -248,7 +338,7 @@ export const useStudyStore = create<StudyState>()(
           };
         });
         return {
-          count: res.editais.length,
+          count: focusedEditais.length,
           source: res.source === 'supabase' ? ('live' as const) : ('offline' as const),
         };
       },
@@ -308,7 +398,7 @@ export const useStudyStore = create<StudyState>()(
       studyCycleMethod: 'ciclo_meirelles',
       setStudyCycleMethod: (method) => set({ studyCycleMethod: method }),
 
-      mistakes: INITIAL_MISTAKES,
+      mistakes: [],
 
       addMistake: (entry) =>
         set((state) => ({
@@ -351,12 +441,23 @@ export const useStudyStore = create<StudyState>()(
             const current = Math.min(m.target, m.current + 1);
             return { ...m, current, completed: current >= m.target };
           });
+          const withStreak = withDailyActivity(state.metrics);
           return {
             flashcards: nextFlashcards,
             dailyMissions: nextMissions,
             metrics: {
-              ...state.metrics,
-              flashcardsReviewed: (state.metrics.flashcardsReviewed || 0) + 1,
+              ...withStreak,
+              flashcardsReviewed: (withStreak.flashcardsReviewed || 0) + 1,
+              probabilityOfPassing: calculatePassProbability({
+                totalAnswered: withStreak.totalAnswered,
+                globalAccuracy: withStreak.globalAccuracy,
+                mockExamsCount: state.mockExamHistory.length,
+                averageMockPercentage: computeAverageMockPct(
+                  state.mockExamHistory
+                ),
+                editalMasteryPct: computeEditalMasteryPct(state.activeExam),
+                streakDays: withStreak.streakDays,
+              }),
             },
           };
         }),
@@ -408,31 +509,49 @@ export const useStudyStore = create<StudyState>()(
 
       metrics: INITIAL_METRICS,
 
+      recordDailyActivity: () =>
+        set((state) => {
+          const nextMetrics = withDailyActivity(state.metrics);
+          if (
+            nextMetrics.streakDays === state.metrics.streakDays &&
+            nextMetrics.lastActiveDate === state.metrics.lastActiveDate
+          ) {
+            return state;
+          }
+          return {
+            metrics: {
+              ...nextMetrics,
+              probabilityOfPassing: calculatePassProbability({
+                totalAnswered: nextMetrics.totalAnswered,
+                globalAccuracy: nextMetrics.globalAccuracy,
+                mockExamsCount: state.mockExamHistory.length,
+                averageMockPercentage: computeAverageMockPct(
+                  state.mockExamHistory
+                ),
+                editalMasteryPct: computeEditalMasteryPct(state.activeExam),
+                streakDays: nextMetrics.streakDays,
+              }),
+            },
+          };
+        }),
+
       recordQuestionResult: (isCorrect, banca, errorType) =>
         set((state) => {
-          const totalAnswered = state.metrics.totalAnswered + 1;
-          const totalCorrect =
-            state.metrics.totalCorrect + (isCorrect ? 1 : 0);
+          const withStreak = withDailyActivity(state.metrics);
+          const totalAnswered = withStreak.totalAnswered + 1;
+          const totalCorrect = withStreak.totalCorrect + (isCorrect ? 1 : 0);
           const globalAccuracy = Math.round(
             (totalCorrect / totalAnswered) * 100
           );
-          const errDist = { ...state.metrics.errorDistribution };
+          const errDist = { ...withStreak.errorDistribution };
           if (!isCorrect && errorType) {
             errDist[errorType] = (errDist[errorType] || 0) + 1;
           }
-          const bancaAlignment = state.metrics.bancaAlignment.map((item) => {
-            if (!banca || item.banca.toLowerCase() !== banca.toLowerCase()) {
-              return item;
-            }
-            const delta = isCorrect ? 2 : -1;
-            return {
-              ...item,
-              userProficiency: Math.min(
-                100,
-                Math.max(15, item.userProficiency + delta)
-              ),
-            };
-          });
+          const bancaAlignment = normalizeBancaAlignment(
+            withStreak.bancaAlignment,
+            banca,
+            isCorrect
+          );
           const nextMissions = state.dailyMissions.map((m) => {
             if (m.id !== 'mis-1') return m;
             const current = Math.min(m.target, m.current + 1);
@@ -440,14 +559,20 @@ export const useStudyStore = create<StudyState>()(
           });
           return {
             metrics: {
-              ...state.metrics,
+              ...withStreak,
               totalAnswered,
               totalCorrect,
               globalAccuracy,
-              probabilityOfPassing: Math.min(
-                98,
-                Math.max(25, Math.round(globalAccuracy * 0.88 + 12))
-              ),
+              probabilityOfPassing: calculatePassProbability({
+                totalAnswered,
+                globalAccuracy,
+                mockExamsCount: state.mockExamHistory.length,
+                averageMockPercentage: computeAverageMockPct(
+                  state.mockExamHistory
+                ),
+                editalMasteryPct: computeEditalMasteryPct(state.activeExam),
+                streakDays: withStreak.streakDays,
+              }),
               errorDistribution: errDist,
               bancaAlignment,
             },
@@ -465,49 +590,58 @@ export const useStudyStore = create<StudyState>()(
         })),
 
       recordArticleRead: () =>
-        set((state) => ({
-          metrics: {
-            ...state.metrics,
-            articlesRead: (state.metrics.articlesRead || 0) + 1,
-          },
-          dailyMissions: state.dailyMissions.map((m) => {
-            if (m.id !== 'mis-3') return m;
-            const current = Math.min(m.target, m.current + 1);
-            return { ...m, current, completed: current >= m.target };
-          }),
-        })),
+        set((state) => {
+          const withStreak = withDailyActivity(state.metrics);
+          return {
+            metrics: {
+              ...withStreak,
+              articlesRead: (withStreak.articlesRead || 0) + 1,
+            },
+            dailyMissions: state.dailyMissions.map((m) => {
+              if (m.id !== 'mis-3') return m;
+              const current = Math.min(m.target, m.current + 1);
+              return { ...m, current, completed: current >= m.target };
+            }),
+          };
+        }),
 
       mockExamHistory: [],
 
       recordMockExamResult: (result) =>
         set((state) => {
+          const withStreak = withDailyActivity(state.metrics);
           const addedAnswered = result.answeredCount;
           const addedCorrect = result.correctCount;
-          const totalAnswered = state.metrics.totalAnswered + addedAnswered;
-          const totalCorrect = state.metrics.totalCorrect + addedCorrect;
+          const totalAnswered = withStreak.totalAnswered + addedAnswered;
+          const totalCorrect = withStreak.totalCorrect + addedCorrect;
           const globalAccuracy =
             totalAnswered > 0
               ? Math.round((totalCorrect / totalAnswered) * 100)
-              : state.metrics.globalAccuracy;
+              : withStreak.globalAccuracy;
           const spentMin = Math.max(
             1,
             Math.round(result.timeSpentSeconds / 60)
           );
+          const nextHistory = [result, ...state.mockExamHistory].slice(0, 20);
 
           return {
-            mockExamHistory: [result, ...state.mockExamHistory].slice(0, 20),
+            mockExamHistory: nextHistory,
             metrics: {
-              ...state.metrics,
+              ...withStreak,
               totalAnswered,
               totalCorrect,
               globalAccuracy,
-              mockExamsCompleted: (state.metrics.mockExamsCompleted || 0) + 1,
+              mockExamsCompleted: (withStreak.mockExamsCompleted || 0) + 1,
               totalStudyMinutes:
-                (state.metrics.totalStudyMinutes || 0) + spentMin,
-              probabilityOfPassing: Math.min(
-                98,
-                Math.max(25, Math.round(globalAccuracy * 0.88 + 12))
-              ),
+                (withStreak.totalStudyMinutes || 0) + spentMin,
+              probabilityOfPassing: calculatePassProbability({
+                totalAnswered,
+                globalAccuracy,
+                mockExamsCount: nextHistory.length,
+                averageMockPercentage: computeAverageMockPct(nextHistory),
+                editalMasteryPct: computeEditalMasteryPct(state.activeExam),
+                streakDays: withStreak.streakDays,
+              }),
             },
           };
         }),
@@ -532,14 +666,17 @@ export const useStudyStore = create<StudyState>()(
             const current = Math.min(m.target, m.current + 1);
             return { ...m, current, completed: current >= m.target };
           });
+          const baseMetrics = already
+            ? state.metrics
+            : withDailyActivity(state.metrics);
           return {
             completedBlockIds,
             dailyMissions: nextMissions,
             metrics: {
-              ...state.metrics,
+              ...baseMetrics,
               totalStudyMinutes: Math.max(
                 0,
-                (state.metrics.totalStudyMinutes || 0) +
+                (baseMetrics.totalStudyMinutes || 0) +
                   (already ? -durationMinutes : durationMinutes)
               ),
             },
@@ -551,6 +688,7 @@ export const useStudyStore = create<StudyState>()(
       addDiscursiveSubmission: (sub) =>
         set((state) => ({
           discursiveHistory: [sub, ...state.discursiveHistory].slice(0, 20),
+          metrics: withDailyActivity(state.metrics),
           dailyMissions: state.dailyMissions.map((m) =>
             m.id === 'mis-4' ? { ...m, current: 1, completed: true } : m
           ),
@@ -561,6 +699,10 @@ export const useStudyStore = create<StudyState>()(
       addCopilotMessage: (msg) =>
         set((state) => ({
           copilotMessages: [...state.copilotMessages, msg].slice(-40),
+          metrics:
+            msg.sender === 'user'
+              ? withDailyActivity(state.metrics)
+              : state.metrics,
         })),
 
       clearCopilotMessages: () => set({ copilotMessages: [] }),
@@ -583,11 +725,32 @@ export const useStudyStore = create<StudyState>()(
       dailyReminderEnabled: false,
       dailyReminderHour: 19,
       setDailyReminder: (enabled, hour) =>
-        set((state) => ({
-          dailyReminderEnabled: enabled,
-          dailyReminderHour:
-            typeof hour === 'number' ? hour : state.dailyReminderHour,
-        })),
+        set((state) => {
+          const nextHour =
+            typeof hour === 'number' ? hour : state.dailyReminderHour;
+          return {
+            dailyReminderEnabled: enabled,
+            dailyReminderHour: nextHour,
+            notificationPrefs: {
+              ...(state.notificationPrefs || DEFAULT_NOTIFICATION_PREFS),
+              enabled,
+              preferredHour: nextHour,
+            },
+          };
+        }),
+      notificationPrefs: DEFAULT_NOTIFICATION_PREFS,
+      updateNotificationPrefs: (partial) =>
+        set((state) => {
+          const nextPrefs: NotificationPrefs = {
+            ...(state.notificationPrefs || DEFAULT_NOTIFICATION_PREFS),
+            ...partial,
+          };
+          return {
+            notificationPrefs: nextPrefs,
+            dailyReminderEnabled: nextPrefs.enabled,
+            dailyReminderHour: nextPrefs.preferredHour,
+          };
+        }),
 
       hapticsEnabled: false,
       setHapticsEnabled: (enabled) => {
@@ -655,7 +818,7 @@ export const useStudyStore = create<StudyState>()(
           catalogSyncedAt: null,
           topicStats: {},
           studyCycleMethod: 'ciclo_meirelles',
-          mistakes: INITIAL_MISTAKES,
+          mistakes: [],
           flashcards: INITIAL_FLASHCARDS,
           metrics: INITIAL_METRICS,
           mockExamHistory: [],
@@ -667,6 +830,7 @@ export const useStudyStore = create<StudyState>()(
           dailyMissions: INITIAL_DAILY_MISSIONS,
           dailyReminderEnabled: false,
           dailyReminderHour: 19,
+          notificationPrefs: DEFAULT_NOTIFICATION_PREFS,
           hapticsEnabled: false,
           biometricLockEnabled: false,
           lastCloudSyncAt: null,
@@ -685,14 +849,93 @@ export const useStudyStore = create<StudyState>()(
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
         setHapticsEnabledFlag(Boolean(state?.hapticsEnabled));
-        if (state && Array.isArray(state.flashcards)) {
-          const existingIds = new Set(state.flashcards.map((c) => c.id));
-          const missing = INITIAL_FLASHCARDS.filter((c) => !existingIds.has(c.id));
-          if (missing.length > 0) {
-            useStudyStore.setState({
-              flashcards: [...state.flashcards, ...missing],
-            });
+        if (!state) return;
+
+        const patch: Partial<StudyState> = {};
+
+        // 1. Limpa erros de exemplo legados (PF) do Caderno de Erros
+        if (Array.isArray(state.mistakes)) {
+          const cleaned = state.mistakes.filter(
+            (m) => !LEGACY_SEED_MISTAKE_IDS.has(m.id)
+          );
+          if (cleaned.length !== state.mistakes.length) {
+            patch.mistakes = cleaned;
           }
+        }
+
+        // 2. Zera probabilidade/alinhamento fictícios caso o aluno nunca tenha respondido questões nem simulados
+        const totalAnswered = state.metrics?.totalAnswered || 0;
+        const mocksCount = Array.isArray(state.mockExamHistory)
+          ? state.mockExamHistory.length
+          : 0;
+        if (totalAnswered === 0 && mocksCount === 0 && state.metrics) {
+          const needsResetProb = state.metrics.probabilityOfPassing !== 0;
+          const needsResetBanca =
+            !Array.isArray(state.metrics.bancaAlignment) ||
+            state.metrics.bancaAlignment.some((b) => b.userProficiency !== 0) ||
+            state.metrics.bancaAlignment.length > 2;
+          if (needsResetProb || needsResetBanca) {
+            patch.metrics = {
+              ...state.metrics,
+              probabilityOfPassing: 0,
+              bancaAlignment: INITIAL_METRICS.bancaAlignment,
+            };
+          }
+        }
+
+        // 3. Migra edital removido para foco PRF/BACEN/EBSERH (preservando editais customizados do usuário)
+        const customIds = new Set((state.customExams || []).map((e) => e.id));
+        if (
+          state.activeExam &&
+          !isFocusConcurso(state.activeExam) &&
+          !customIds.has(state.activeExam.id)
+        ) {
+          patch.activeExam = applyMasteryToExam(
+            INITIAL_EXAMS[0],
+            state.topicStats || {}
+          );
+        }
+
+        // 4. Filtra catálogo remoto salvo para os 3 concursos em foco
+        if (Array.isArray(state.globalCatalogExams)) {
+          const focused = state.globalCatalogExams.filter((e) =>
+            isFocusConcurso(e)
+          );
+          if (focused.length !== state.globalCatalogExams.length) {
+            patch.globalCatalogExams = focused;
+          }
+        }
+
+        // 5. Mescla novos flashcards sem perder o progresso SM-2 existente
+        if (Array.isArray(state.flashcards)) {
+          const existingIds = new Set(state.flashcards.map((c) => c.id));
+          const missing = INITIAL_FLASHCARDS.filter(
+            (c) => !existingIds.has(c.id)
+          );
+          if (missing.length > 0) {
+            patch.flashcards = [...state.flashcards, ...missing];
+          }
+        }
+
+        // 6. Migra notificationPrefs a partir dos toggles legados
+        if (!state.notificationPrefs) {
+          patch.notificationPrefs = {
+            ...DEFAULT_NOTIFICATION_PREFS,
+            enabled: Boolean(state.dailyReminderEnabled),
+            preferredHour:
+              typeof state.dailyReminderHour === 'number'
+                ? state.dailyReminderHour
+                : 19,
+          };
+        } else {
+          patch.notificationPrefs = {
+            ...DEFAULT_NOTIFICATION_PREFS,
+            ...state.notificationPrefs,
+          };
+        }
+
+        if (Object.keys(patch).length > 0) {
+          useStudyStore.setState(patch);
         }
       },
     }

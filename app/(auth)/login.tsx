@@ -28,6 +28,7 @@ import { AppleLogo } from '@/components/ui/AppleLogo';
 import { Button } from '@/components/ui/Button';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
 import { InputField, type TextInputRef } from '@/components/ui/InputField';
+import { extractOAuthTokenFromUrl } from '@/lib/oauthDeepLink';
 import { LEGAL_URLS } from '@/services/api';
 import { haptics } from '@/services/haptics';
 import {
@@ -122,7 +123,10 @@ export default function LoginScreen() {
 
     setOauthLoading(provider);
     try {
-      const redirectTo = Linking.createURL('auth/callback');
+      const redirectTo =
+        Platform.OS === 'web'
+          ? Linking.createURL('auth/callback')
+          : 'argus-app://auth/callback';
       const oauthUrl = await getSupabaseOAuthUrl(provider, redirectTo);
       if (!oauthUrl) {
         setError(
@@ -136,9 +140,9 @@ export default function LoginScreen() {
         redirectTo
       );
       if (result.type === 'success' && result.url) {
-        const match = result.url.match(/[#?&](?:access_token|token)=([^&]+)/);
-        if (match?.[1]) {
-          await handleOAuthToken(decodeURIComponent(match[1]), provider);
+        const token = extractOAuthTokenFromUrl(result.url);
+        if (token) {
+          await handleOAuthToken(token, provider);
           haptics.notifySuccess();
           routeAfterEntry();
         }

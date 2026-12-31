@@ -8,6 +8,10 @@ import type {
   SubscriptionPlan,
 } from '@/lib/types';
 import {
+  evaluateDiscursiveLocally,
+  generateDiagnosisLocally,
+} from '@/lib/localAiFallback';
+import {
   buildSafeMobileCheckoutUrl,
   extractSafeAuthToken,
 } from '@/lib/planIntegrity';
@@ -92,14 +96,14 @@ async function apiFetch<T>(
     return data as T;
   } catch (err: any) {
     if (err instanceof ApiError) throw err;
-    if (err?.name === 'AbortError') {
+    const rawMessage = String(err?.message || '');
+    if (err?.name === 'AbortError' || /abort|cancel/i.test(rawMessage)) {
       throw new ApiError(
         'Tempo de resposta esgotado. Verifique sua conexão e tente novamente.',
         408,
         'TIMEOUT'
       );
     }
-    const rawMessage = String(err?.message || '');
     const friendlyMessage =
       !rawMessage || /network request failed|failed to fetch|load failed/i.test(rawMessage)
         ? 'Falha de conexão com o servidor Argus. Verifique sua internet e tente novamente.'
@@ -318,15 +322,23 @@ export const aiApi = {
     knownExplanation?: string;
     knownTrap?: string;
   }): Promise<LegalDiagnosticResponse> {
-    const res = await apiFetch<{
-      success: boolean;
-      data: LegalDiagnosticResponse;
-    }>('/api/diagnosis', {
-      method: 'POST',
-      timeoutMs: 35000,
-      body: JSON.stringify(payload),
-    });
-    return res.data;
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        data: LegalDiagnosticResponse;
+      }>('/api/diagnosis', {
+        method: 'POST',
+        timeoutMs: 18000,
+        body: JSON.stringify(payload),
+      });
+      if (res?.data) return res.data;
+    } catch (err: any) {
+      if (err instanceof ApiError && err.requiresUpgrade) {
+        throw err;
+      }
+      // Timeout, cancelamento de fetch ou queda de rede -> motor local Argus
+    }
+    return generateDiagnosisLocally(payload);
   },
 
   async askCopilot(payload: {
@@ -341,7 +353,7 @@ export const aiApi = {
   }> {
     const res = await apiFetch<any>('/api/copilot', {
       method: 'POST',
-      timeoutMs: 45000,
+      timeoutMs: 28000,
       body: JSON.stringify(payload),
     });
     const recommended = res.quickAction || res.recommendedAction;
@@ -367,17 +379,32 @@ export const aiApi = {
     minLines: number;
     maxLines: number;
     totalLinesUsed: number;
+    officialAnswerModel?: string;
   }): Promise<{ evaluation: DiscursiveEvaluation; source?: string }> {
-    const res = await apiFetch<{
-      success: boolean;
-      data: DiscursiveEvaluation;
-      source?: string;
-    }>('/api/discursive', {
-      method: 'POST',
-      timeoutMs: 45000,
-      body: JSON.stringify(payload),
-    });
-    return { evaluation: res.data, source: res.source };
+    try {
+      const { officialAnswerModel: _omit, ...apiBody } = payload;
+      const res = await apiFetch<{
+        success: boolean;
+        data: DiscursiveEvaluation;
+        source?: string;
+      }>('/api/discursive', {
+        method: 'POST',
+        timeoutMs: 20000,
+        body: JSON.stringify(apiBody),
+      });
+      if (res?.data) {
+        return { evaluation: res.data, source: res.source || 'cloud_ai' };
+      }
+    } catch (err: any) {
+      if (err instanceof ApiError && err.requiresUpgrade) {
+        throw err;
+      }
+      // Fallback local confiável (evita "Fetch request has been canceled")
+    }
+    return {
+      evaluation: evaluateDiscursiveLocally(payload),
+      source: 'argus_local_engine',
+    };
   },
 };
 

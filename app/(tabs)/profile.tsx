@@ -33,6 +33,7 @@ import {
   Sun,
   Trash2,
   Trophy,
+  UserCheck,
   Vibrate,
   WifiOff,
 } from 'lucide-react-native';
@@ -46,7 +47,20 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import {
+  flashcardMatchesExam,
+  getExamFamily,
+  getExamShortLabel,
+  mistakeMatchesExam,
+} from '@/lib/examScope';
 import { getGuardianById } from '@/lib/guardians';
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  type NotificationPrefs,
+} from '@/lib/notificationCatalog';
+import { sanitizeWarName } from '@/lib/onboardingCatalog';
+import { toLocalDateKey } from '@/lib/studyStreak';
+import type { StudentGender } from '@/lib/types';
 import { LEGAL_URLS } from '@/services/api';
 import { biometricsService } from '@/services/biometrics';
 import { haptics } from '@/services/haptics';
@@ -60,6 +74,15 @@ import {
   radius,
   useAppTheme,
 } from '@/theme/tokens';
+
+const GENDER_OPTIONS: { id: StudentGender; label: string }[] = [
+  { id: 'masculino', label: 'Masculino' },
+  { id: 'feminino', label: 'Feminino' },
+  { id: 'outro', label: 'Outro' },
+  { id: 'prefiro_nao_informar', label: 'Prefiro não informar' },
+];
+
+const HOUR_OPTIONS = [7, 12, 19, 21] as const;
 
 export default function ProfileTab() {
   const router = useRouter();
@@ -76,20 +99,28 @@ export default function ProfileTab() {
   const logout = useAuthStore((s) => s.logout);
   const deleteAccount = useAuthStore((s) => s.deleteAccount);
 
+  const activeExam = useStudyStore((s) => s.activeExam);
   const metrics = useStudyStore((s) => s.metrics);
   const mistakes = useStudyStore((s) => s.mistakes);
   const flashcards = useStudyStore((s) => s.flashcards);
   const studyCycleMethod = useStudyStore(
     (s) => s.studyCycleMethod || 'ciclo_meirelles'
   );
-  const dailyReminderEnabled = useStudyStore((s) => s.dailyReminderEnabled);
-  const setDailyReminder = useStudyStore((s) => s.setDailyReminder);
+  const notificationPrefs = useStudyStore(
+    (s) => s.notificationPrefs || DEFAULT_NOTIFICATION_PREFS
+  );
+  const updateNotificationPrefs = useStudyStore(
+    (s) => s.updateNotificationPrefs
+  );
   const hapticsEnabled = useStudyStore((s) => s.hapticsEnabled);
   const setHapticsEnabled = useStudyStore((s) => s.setHapticsEnabled);
   const biometricLockEnabled = useStudyStore((s) => s.biometricLockEnabled);
   const setBiometricLock = useStudyStore((s) => s.setBiometricLock);
   const lastCloudSyncAt = useStudyStore((s) => s.lastCloudSyncAt);
   const setLastCloudSyncAt = useStudyStore((s) => s.setLastCloudSyncAt);
+
+  const examFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
 
   const [onlineStatus, setOnlineStatus] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
@@ -103,10 +134,56 @@ export default function ProfileTab() {
   const [deletingAccount, setDeletingAccount] = useState<boolean>(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const [editProfileOpen, setEditProfileOpen] = useState<boolean>(false);
+  const [editName, setEditName] = useState<string>('');
+  const [editWarName, setEditWarName] = useState<string>('');
+  const [editAge, setEditAge] = useState<string>('');
+  const [editGender, setEditGender] = useState<StudentGender | undefined>(
+    undefined
+  );
+  const [editError, setEditError] = useState<string | null>(null);
+
   const guardian = useMemo(
     () => getGuardianById(profile.guardianAnimalId),
     [profile.guardianAnimalId]
   );
+
+  const openEditProfileModal = () => {
+    haptics.tapLight();
+    setEditName(profile.name === 'Concurseiro(a)' ? '' : profile.name || '');
+    setEditWarName(profile.warName || '');
+    setEditAge(typeof profile.age === 'number' && profile.age > 0 ? String(profile.age) : '');
+    setEditGender(profile.gender);
+    setEditError(null);
+    setEditProfileOpen(true);
+  };
+
+  const handleSaveProfileData = () => {
+    const cleanName = editName.trim();
+    const parsedAge = Number(editAge);
+    if (cleanName.length < 2) {
+      setEditError('Informe seu nome (mínimo de 2 caracteres).');
+      return;
+    }
+    if (
+      editAge.trim().length > 0 &&
+      (!Number.isInteger(parsedAge) || parsedAge < 14 || parsedAge > 99)
+    ) {
+      setEditError('Informe uma idade válida entre 14 e 99 anos.');
+      return;
+    }
+    updateProfile({
+      name: cleanName,
+      warName: sanitizeWarName(editWarName).trim() || cleanName.split(' ')[0],
+      age:
+        editAge.trim().length > 0 && Number.isInteger(parsedAge)
+          ? parsedAge
+          : undefined,
+      gender: editGender,
+    });
+    haptics.notifySuccess();
+    setEditProfileOpen(false);
+  };
 
   useEffect(() => {
     supabaseSyncService
@@ -136,37 +213,61 @@ export default function ProfileTab() {
     }
   };
 
-  const handleToggleReminder = async (value: boolean) => {
+  const applyNotificationPrefs = async (partial: Partial<NotificationPrefs>) => {
     haptics.tapLight();
     setPrefNotice(null);
-    if (value) {
-      if (Platform.OS === 'web') {
-        setDailyReminder(true, 19);
-        setPrefNotice(
-          'Preferência de lembrete (19:00) salva! No app nativo iOS/Android a notificação diária dispara automaticamente.'
-        );
-        return;
-      }
-      const scheduled = await notificationsService.scheduleDailyStudyReminder(
-        19,
-        0
-      );
-      if (!scheduled) {
-        setPrefNotice(
-          'Permissão de notificações negada nas configurações do aparelho.'
-        );
-        Alert.alert(
-          'Lembrete indisponível',
-          'Permita notificações nas configurações do sistema para ativar o lembrete diário.'
-        );
-        setDailyReminder(false, 19);
-        return;
-      }
-      setDailyReminder(true, 19);
+    const nextPrefs: NotificationPrefs = {
+      ...notificationPrefs,
+      ...partial,
+    };
+    updateNotificationPrefs(partial);
+
+    if (!nextPrefs.enabled) {
+      await notificationsService.cancelReminders();
+      setPrefNotice('Notificações desativadas neste aparelho.');
       return;
     }
-    await notificationsService.cancelReminders();
-    setDailyReminder(false, 19);
+
+    if (Platform.OS === 'web') {
+      setPrefNotice(
+        `Preferências salvas (${nextPrefs.preferredHour}h)! No app Android/iOS os alertas são agendados automaticamente.`
+      );
+      return;
+    }
+
+    const dueFlashcardsCount = flashcards.filter(
+      (c) =>
+        flashcardMatchesExam(c, activeExam) &&
+        new Date(c.nextReviewDate).getTime() <= Date.now()
+    ).length;
+    const pendingMistakesCount = mistakes.filter(
+      (m) => !m.isOvercome && mistakeMatchesExam(m, activeExam)
+    ).length;
+    const res = await notificationsService.syncAllNotifications({
+      prefs: nextPrefs,
+      studentName: profile.name,
+      activeExam,
+      dueFlashcardsCount,
+      pendingMistakesCount,
+      streakDays: metrics.streakDays || 0,
+      studiedToday: metrics.lastActiveDate === toLocalDateKey(),
+    });
+    if (!res.ok) {
+      setPrefNotice(
+        'Permissão de notificações negada nas configurações do aparelho.'
+      );
+      if (partial.enabled === true) {
+        Alert.alert(
+          'Lembretes indisponíveis',
+          'Permita notificações nas configurações do sistema para ativar os alertas do Argus.'
+        );
+        updateNotificationPrefs({ enabled: false });
+      }
+      return;
+    }
+    setPrefNotice(
+      `${res.scheduledCount} alerta(s) inteligente(s) agendado(s) para ${examLabel}.`
+    );
   };
 
   const handleTestNotification = async () => {
@@ -277,14 +378,14 @@ export default function ProfileTab() {
             <View style={styles.guardianCinematicTop}>
               <Badge label="PASSAPORTE COGNITIVO ATIVO" tone="onDark" hasDot />
               <Text style={styles.targetMeta} numberOfLines={1}>
-                {profile.targetExamTitle} ({profile.targetBanca || 'FGV'}) • {profile.dailyHoursGoal}h/dia
+                {activeExam.title} ({activeExam.banca}) • {profile.dailyHoursGoal}h/dia
               </Text>
             </View>
 
             <GuardianCinematicStage
               guardian={guardian}
               isRecommended={true}
-              targetBanca={profile.targetBanca || 'FGV'}
+              targetBanca={activeExam.banca}
             />
 
             <GuardianThumbDock
@@ -304,6 +405,73 @@ export default function ProfileTab() {
               icon={<SlidersHorizontal size={15} color={colors.textPrimary} />}
             />
           </View>
+
+          {/* Meus Dados Pessoais */}
+          <Card elevated style={styles.planCard}>
+            <View style={styles.rowBetween}>
+              <View style={styles.rowGap}>
+                <UserCheck size={19} color={colors.accentPrimary} />
+                <Text
+                  style={[styles.sectionTitle, { color: colors.textPrimary }]}
+                >
+                  Meus Dados
+                </Text>
+              </View>
+              <Button
+                title="Editar Meus Dados"
+                variant="secondary"
+                compact
+                fullWidth={false}
+                onPress={openEditProfileModal}
+              />
+            </View>
+            <View style={styles.profileDataGrid}>
+              <View style={styles.profileDataItem}>
+                <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                  Nome
+                </Text>
+                <Text
+                  style={[styles.settingTitle, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                >
+                  {profile.name || 'Não informado'}
+                </Text>
+              </View>
+              <View style={styles.profileDataItem}>
+                <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                  Nome de Guerra
+                </Text>
+                <Text
+                  style={[styles.settingTitle, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                >
+                  {profile.warName || 'Não informado'}
+                </Text>
+              </View>
+              <View style={styles.profileDataItem}>
+                <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                  Idade
+                </Text>
+                <Text
+                  style={[styles.settingTitle, { color: colors.textPrimary }]}
+                >
+                  {profile.age ? `${profile.age} anos` : 'Não informada'}
+                </Text>
+              </View>
+              <View style={styles.profileDataItem}>
+                <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                  Gênero
+                </Text>
+                <Text
+                  style={[styles.settingTitle, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                >
+                  {GENDER_OPTIONS.find((g) => g.id === profile.gender)?.label ||
+                    'Não informado'}
+                </Text>
+              </View>
+            </View>
+          </Card>
 
           {/* Seletor Explícito de Aparência (Modo Claro Editorial vs Modo Escuro Obsidian) */}
           <Card elevated style={styles.themeCard}>
@@ -473,7 +641,7 @@ export default function ProfileTab() {
             </View>
           </Card>
 
-          {/* Preferências Nativas: Lembretes + Biometria */}
+          {/* Preferências Nativas: Central de Notificações + Biometria */}
           <Card elevated style={styles.settingCard}>
             <View style={styles.rowBetween}>
               <View style={[styles.rowGap, styles.flex1]}>
@@ -485,18 +653,18 @@ export default function ProfileTab() {
                       { color: colors.textPrimary },
                     ]}
                   >
-                    Lembrete Diário (19:00)
+                    Central de Notificações ({examLabel})
                   </Text>
                   <Text
                     style={[styles.settingSub, { color: colors.textMuted }]}
                   >
-                    Notificação local para manter sua ofensiva e flashcards
+                    Alertas inteligentes personalizados para o seu edital ativo
                   </Text>
                 </View>
               </View>
               <Switch
-                value={dailyReminderEnabled}
-                onValueChange={handleToggleReminder}
+                value={notificationPrefs.enabled}
+                onValueChange={(val) => applyNotificationPrefs({ enabled: val })}
                 trackColor={{
                   false: colors.borderStrong,
                   true: colors.accentPrimary,
@@ -504,6 +672,129 @@ export default function ProfileTab() {
                 thumbColor="#FFFFFF"
               />
             </View>
+
+            {notificationPrefs.enabled ? (
+              <View style={{ gap: 10, marginTop: 4 }}>
+                <View style={{ gap: 6 }}>
+                  <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                    Horário principal do ciclo diário
+                  </Text>
+                  <View style={styles.hourChipsRow}>
+                    {HOUR_OPTIONS.map((hour) => {
+                      const active = notificationPrefs.preferredHour === hour;
+                      return (
+                        <Pressable
+                          key={hour}
+                          onPress={() =>
+                            applyNotificationPrefs({ preferredHour: hour })
+                          }
+                          style={[
+                            styles.hourChip,
+                            {
+                              backgroundColor: active
+                                ? colors.accentPrimary
+                                : colors.bgElevated,
+                              borderColor: active
+                                ? colors.accentPrimary
+                                : colors.borderStrong,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.hourChipText,
+                              {
+                                color: active ? '#FFFFFF' : colors.textSecondary,
+                              },
+                            ]}
+                          >
+                            {String(hour).padStart(2, '0')}:00
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {(
+                  [
+                    {
+                      key: 'studyCycle',
+                      label: `Ciclo diário (${String(notificationPrefs.preferredHour).padStart(2, '0')}:00)`,
+                      sub: `Bloco do dia focado em ${examLabel}`,
+                    },
+                    {
+                      key: 'flashcardsSm2',
+                      label: 'Flashcards SM-2',
+                      sub: 'Lembrete diário para revisão espaçada',
+                    },
+                    {
+                      key: 'streakProtection',
+                      label: 'Proteção de Constância (21:00)',
+                      sub: 'Aviso noturno para não quebrar sua sequência',
+                    },
+                    {
+                      key: 'revancheMistakes',
+                      label: 'Modo Revanche semanal',
+                      sub: 'Quarta-feira às 18:30 para zerar erros pendentes',
+                    },
+                    {
+                      key: 'weekendMock',
+                      label: 'Simulado & Discursiva',
+                      sub: 'Sábado às 09:30 para treino cronometrado',
+                    },
+                    ...(examFamily === 'prf'
+                      ? [
+                          {
+                            key: 'tafPrf' as const,
+                            label: 'Treino TAF PRF',
+                            sub: 'Terça e quinta às 07:30 (exclusivo PRF)',
+                          },
+                        ]
+                      : []),
+                    {
+                      key: 'reengagement',
+                      label: 'Reengajamento (48h e 96h)',
+                      sub: 'Lembrete se ficar dois ou quatro dias sem abrir',
+                    },
+                    {
+                      key: 'examCountdown',
+                      label: 'Contagem Regressiva da Prova',
+                      sub: 'Marcos de 60, 30, 14, 7 e 1 dia antes do exame',
+                    },
+                  ] as const
+                ).map((item) => (
+                  <View key={item.key} style={styles.notifCatRow}>
+                    <View style={styles.flex1}>
+                      <Text
+                        style={[
+                          styles.notifCatLabel,
+                          { color: colors.textPrimary },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text
+                        style={[styles.notifCatSub, { color: colors.textMuted }]}
+                      >
+                        {item.sub}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={Boolean(notificationPrefs[item.key])}
+                      onValueChange={(val) =>
+                        applyNotificationPrefs({ [item.key]: val })
+                      }
+                      trackColor={{
+                        false: colors.borderStrong,
+                        true: colors.accentPrimary,
+                      }}
+                      thumbColor="#FFFFFF"
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
             <View style={{ marginTop: 8 }}>
               <Button
@@ -889,6 +1180,132 @@ export default function ProfileTab() {
             </ScrollView>
           </KeyboardAvoidingView>
         </Modal>
+
+        <Modal
+          visible={editProfileOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setEditProfileOpen(false)}
+        >
+          <KeyboardAvoidingView
+            style={styles.modalBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Card elevated hero style={styles.modalCard}>
+                <View style={styles.rowGap}>
+                  <UserCheck size={20} color={colors.accentPrimary} />
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { color: colors.textPrimary, fontSize: fontSize.lg },
+                    ]}
+                  >
+                    Editar Meus Dados
+                  </Text>
+                </View>
+
+                <InputField
+                  label="Nome completo *"
+                  placeholder="Ex: Ana Paula"
+                  value={editName}
+                  onChangeText={(txt) => {
+                    setEditName(txt);
+                    if (editError) setEditError(null);
+                  }}
+                />
+                <InputField
+                  label="Nome de guerra (opcional)"
+                  placeholder="Ex: Ana"
+                  value={editWarName}
+                  onChangeText={(txt) => setEditWarName(sanitizeWarName(txt))}
+                />
+                <InputField
+                  label="Idade"
+                  placeholder="Ex: 26"
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  value={editAge}
+                  onChangeText={(txt) => {
+                    setEditAge(txt.replace(/[^0-9]/g, '').slice(0, 2));
+                    if (editError) setEditError(null);
+                  }}
+                />
+                <View style={{ gap: 6 }}>
+                  <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                    Gênero
+                  </Text>
+                  <View style={styles.genderChipsRow}>
+                    {GENDER_OPTIONS.map((opt) => {
+                      const active = editGender === opt.id;
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          onPress={() => {
+                            haptics.tapLight();
+                            setEditGender(opt.id);
+                          }}
+                          style={[
+                            styles.hourChip,
+                            {
+                              backgroundColor: active
+                                ? colors.accentPrimary
+                                : colors.bgElevated,
+                              borderColor: active
+                                ? colors.accentPrimary
+                                : colors.borderStrong,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.hourChipText,
+                              {
+                                color: active ? '#FFFFFF' : colors.textSecondary,
+                              },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {editError ? (
+                  <Text
+                    style={[
+                      styles.deleteErrorText,
+                      { color: colors.accentRed },
+                    ]}
+                  >
+                    {editError}
+                  </Text>
+                ) : null}
+
+                <View style={styles.modalActions}>
+                  <Button
+                    title="Cancelar"
+                    variant="secondary"
+                    fullWidth={false}
+                    compact
+                    onPress={() => setEditProfileOpen(false)}
+                  />
+                  <Button
+                    title="Salvar Dados"
+                    fullWidth={false}
+                    compact
+                    onPress={handleSaveProfileData}
+                  />
+                </View>
+              </Card>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </Modal>
       </SafeAreaView>
     </AmbientCanvas>
   );
@@ -1045,5 +1462,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 10,
+  },
+  profileDataGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  profileDataItem: {
+    width: '47%',
+    gap: 2,
+  },
+  hourChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  genderChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  hourChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  hourChipText: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  notifCatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 2,
+  },
+  notifCatLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.xs,
+    fontWeight: '600',
+  },
+  notifCatSub: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 15,
   },
 });

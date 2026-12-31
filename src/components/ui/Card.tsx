@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Animated,
   Pressable,
   StyleSheet,
   View,
@@ -34,6 +35,16 @@ export function Card({
   onPress,
 }: CardProps) {
   const { colors, isDark } = useAppTheme();
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+
+  const animateTo = (toValue: number) => {
+    Animated.spring(scaleAnim, {
+      toValue,
+      useNativeDriver: true,
+      speed: 32,
+      bounciness: 5,
+    }).start();
+  };
 
   if (variant === 'passport' || gradientColors) {
     const grad = gradientColors || colors.gradientPassport;
@@ -56,31 +67,34 @@ export function Card({
 
     if (onPress) {
       return (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            haptics.tapLight();
-            onPress();
-          }}
-          style={({ pressed }) => [pressed && styles.pressed]}
-        >
-          {inner}
-        </Pressable>
+        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              haptics.tapLight();
+              onPress();
+            }}
+            onPressIn={() => animateTo(0.978)}
+            onPressOut={() => animateTo(1)}
+            style={({ pressed }) => [pressed && { opacity: 0.94 }]}
+          >
+            {inner}
+          </Pressable>
+        </Animated.View>
       );
     }
     return inner;
   }
 
-  const bg =
-    active
-      ? isDark
-        ? 'rgba(37, 99, 235, 0.14)'
-        : '#EFF6FF'
-      : variant === 'subtle'
-        ? colors.bgElevated
-        : elevated
-          ? colors.bgSurface
-          : colors.bgCard;
+  const bg = active
+    ? isDark
+      ? 'rgba(37, 99, 235, 0.14)'
+      : '#EFF6FF'
+    : variant === 'subtle'
+      ? colors.bgElevated
+      : elevated
+        ? colors.bgSurface
+        : colors.bgCard;
 
   const borderColor = active ? colors.borderActive : colors.borderSubtle;
 
@@ -97,16 +111,20 @@ export function Card({
 
   if (onPress) {
     return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          haptics.tapLight();
-          onPress();
-        }}
-        style={({ pressed }) => [cardStyles, pressed && styles.pressed]}
-      >
-        {children}
-      </Pressable>
+      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            haptics.tapLight();
+            onPress();
+          }}
+          onPressIn={() => animateTo(0.978)}
+          onPressOut={() => animateTo(1)}
+          style={({ pressed }) => [cardStyles, pressed && { opacity: 0.93 }]}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
     );
   }
 

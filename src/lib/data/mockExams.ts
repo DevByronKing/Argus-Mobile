@@ -77,6 +77,23 @@ const bacenProcuradorQuestions = filterByInstitution(
   (inst) => inst === 'bacen procurador',
   12
 );
+const ebserhCommon = filterByInstitution(
+  FGV_QUESTIONS,
+  (inst) => inst === 'ebserh',
+  10
+);
+const ebserhAdmQuestions = [
+  ...ebserhCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'ebserh adm', 10),
+];
+const ebserhAssistQuestions = [
+  ...ebserhCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'ebserh assist', 10),
+];
+const ebserhMedQuestions = [
+  ...ebserhCommon,
+  ...filterByInstitution(FGV_QUESTIONS, (inst) => inst === 'ebserh med', 10),
+];
 const inssQuestions = filterByInstitution(
   CEBRASPE_QUESTIONS,
   (inst) => inst === 'inss' || inst.includes('seguro social'),
@@ -419,6 +436,69 @@ export const MOCK_FULL_EXAMS: MockExam[] = [
     description: `Recorte inédito Cebraspe (${bacenProcuradorQuestions.length} itens C/E) sobre LC 179/21, PAS-BC, Lei 6.024/74, Sigilo e CPC.`,
     questions: bacenProcuradorQuestions,
   },
+  {
+    id: 'sim-ebserh-adm-fgv',
+    title: 'Simulado EBSERH • Área Administrativa (FGV)',
+    banca: 'FGV',
+    institution: 'EBSERH',
+    role: 'Área Administrativa — Rede HU',
+    durationMinutes: 30,
+    totalQuestions: ebserhAdmQuestions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 70,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'administrativa',
+    historicalCutoffScore: 70,
+    historicalCutoffDescription:
+      'Base Nacional EBSERH/FGV (60q): Português, Legislação EBSERH, SUS e Lei 13.303/16.',
+    isFreeDemo: true,
+    requiredPlan: 'aspirante',
+    description: `Recorte inédito FGV (${ebserhAdmQuestions.length} questões) cobrindo Português, Lei 12.550/11, SUS, Lei das Estatais e Gestão de Materiais.`,
+    questions: ebserhAdmQuestions,
+  },
+  {
+    id: 'sim-ebserh-assist-fgv',
+    title: 'Simulado EBSERH • Área Assistencial (FGV)',
+    banca: 'FGV',
+    institution: 'EBSERH',
+    role: 'Área Assistencial — Enfermagem / Multiprofissional',
+    durationMinutes: 30,
+    totalQuestions: ebserhAssistQuestions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 70,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'administrativa',
+    historicalCutoffScore: 70,
+    historicalCutoffDescription:
+      'Base Nacional EBSERH/FGV (60q): Português, Lei 12.550/11, SUS, NR-32 e RDC 36/2013.',
+    isFreeDemo: true,
+    requiredPlan: 'aspirante',
+    description: `Recorte inédito FGV (${ebserhAssistQuestions.length} questões) cobrindo Português, SUS, NR-32, Notivisa e Higienização das Mãos.`,
+    questions: ebserhAssistQuestions,
+  },
+  {
+    id: 'sim-ebserh-med-fgv',
+    title: 'Simulado EBSERH • Área Médica (FGV)',
+    banca: 'FGV',
+    institution: 'EBSERH',
+    role: 'Área Médica — Rede HU',
+    durationMinutes: 30,
+    totalQuestions: ebserhMedQuestions.length,
+    scoringRule: 'multipla_escolha_ponderada',
+    estimatedCutoffScore: 70,
+    isOfficialPastExam: false,
+    examYear: 2027,
+    careerCategory: 'administrativa',
+    historicalCutoffScore: 70,
+    historicalCutoffDescription:
+      'Base Nacional EBSERH/FGV (60q): Português, Lei 12.550/11, SUS, Sepse, SINAN e Ética Médica.',
+    isFreeDemo: false,
+    requiredPlan: 'pro',
+    description: `Recorte inédito FGV (${ebserhMedQuestions.length} questões) cobrindo Português, SUS, Pacote de 1h da Sepse, Notificação Compulsória e CEM.`,
+    questions: ebserhMedQuestions,
+  },
 ];
 
 /**
@@ -477,22 +557,41 @@ export function buildLiveSupabaseExams(liveQuestions: Question[]): MockExam[] {
     .sort((a, b) => b.totalQuestions - a.totalQuestions);
 }
 
-export function buildSprintMockExam(banca: string = 'Todas'): MockExam {
+export function buildSprintMockExam(
+  banca: string = 'Todas',
+  institutionFilter?: string,
+  titleLabel?: string
+): MockExam {
   const normalized = banca.trim();
   const isCebraspe = normalized.toLowerCase() === 'cebraspe';
-  const pool =
+  let pool =
     normalized === 'Todas'
       ? ALL_OFFICIAL_QUESTIONS
       : ALL_OFFICIAL_QUESTIONS.filter(
           (q) => q.banca.toLowerCase() === normalized.toLowerCase()
         );
+  if (institutionFilter && institutionFilter.trim()) {
+    const needles = institutionFilter
+      .toLowerCase()
+      .split('|')
+      .map((n) => n.trim())
+      .filter(Boolean);
+    const byInst = pool.filter((q) => {
+      const inst = (q.institution || '').toLowerCase();
+      return needles.some((needle) => inst === needle || inst.includes(needle));
+    });
+    if (byInst.length > 0) {
+      pool = byInst;
+    }
+  }
   const selected = (pool.length > 0 ? pool : ALL_OFFICIAL_QUESTIONS).slice(0, 10);
+  const label = (titleLabel || '').trim() || normalized;
 
   return {
     id: `sprint-${normalized.toLowerCase()}-${Date.now()}`,
-    title: `Sprint Tático Cronometrado • ${normalized}`,
+    title: `Sprint Tático Cronometrado • ${label}`,
     banca: normalized === 'Todas' ? 'Misto' : normalized,
-    institution: 'Bateria Personalizada Argus',
+    institution: label || 'Bateria Personalizada Argus',
     role: 'Treino de Tempo & Corte',
     durationMinutes: 25,
     totalQuestions: selected.length,

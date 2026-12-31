@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -45,6 +46,16 @@ export function Button({
 }: ButtonProps) {
   const { colors } = useAppTheme();
   const isDisabled = disabled || loading;
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+
+  const animateTo = (toValue: number) => {
+    Animated.spring(scaleAnim, {
+      toValue,
+      useNativeDriver: true,
+      speed: 32,
+      bounciness: 5,
+    }).start();
+  };
 
   const handlePress = () => {
     if (isDisabled) return;
@@ -82,63 +93,81 @@ export function Button({
 
   if (isGradient) {
     return (
+      <Animated.View
+        style={[
+          fullWidth && styles.fullWidth,
+          { transform: [{ scale: scaleAnim }] },
+          style,
+        ]}
+      >
+        <Pressable
+          onPress={handlePress}
+          onPressIn={() => !isDisabled && animateTo(0.97)}
+          onPressOut={() => animateTo(1)}
+          disabled={isDisabled}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          accessibilityState={{ disabled: isDisabled, busy: loading }}
+          style={({ pressed }) => [
+            fullWidth && styles.fullWidth,
+            styles.shadowBrand,
+            pressed && !isDisabled && { opacity: 0.92 },
+            isDisabled && styles.disabled,
+          ]}
+        >
+          <LinearGradient
+            colors={isEmerald ? colors.gradientEmerald : colors.gradientPrimary}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0.5 }}
+            style={[styles.base, compact && styles.compact]}
+          >
+            {content}
+          </LinearGradient>
+        </Pressable>
+      </Animated.View>
+    );
+  }
+
+  return (
+    <Animated.View
+      style={[
+        fullWidth && styles.fullWidth,
+        { transform: [{ scale: scaleAnim }] },
+        style,
+      ]}
+    >
       <Pressable
         onPress={handlePress}
+        onPressIn={() => !isDisabled && animateTo(0.97)}
+        onPressOut={() => animateTo(1)}
         disabled={isDisabled}
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityState={{ disabled: isDisabled, busy: loading }}
         style={({ pressed }) => [
+          styles.base,
+          compact && styles.compact,
           fullWidth && styles.fullWidth,
-          styles.shadowBrand,
-          pressed && !isDisabled && styles.pressed,
+          variant === 'secondary' && {
+            backgroundColor: colors.bgSurface,
+            borderWidth: 1,
+            borderColor: colors.borderStrong,
+          },
+          variant === 'ghost' && {
+            backgroundColor: 'transparent',
+          },
+          variant === 'danger' && {
+            backgroundColor: colors.accentRedSoft,
+            borderWidth: 1,
+            borderColor: 'rgba(225, 29, 72, 0.35)',
+          },
+          pressed && !isDisabled && { opacity: 0.9 },
           isDisabled && styles.disabled,
-          style,
         ]}
       >
-        <LinearGradient
-          colors={isEmerald ? colors.gradientEmerald : colors.gradientPrimary}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0.5 }}
-          style={[styles.base, compact && styles.compact]}
-        >
-          {content}
-        </LinearGradient>
+        <View style={styles.innerRow}>{content}</View>
       </Pressable>
-    );
-  }
-
-  return (
-    <Pressable
-      onPress={handlePress}
-      disabled={isDisabled}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
-      style={({ pressed }) => [
-        styles.base,
-        compact && styles.compact,
-        fullWidth && styles.fullWidth,
-        variant === 'secondary' && {
-          backgroundColor: colors.bgSurface,
-          borderWidth: 1,
-          borderColor: colors.borderStrong,
-        },
-        variant === 'ghost' && {
-          backgroundColor: 'transparent',
-        },
-        variant === 'danger' && {
-          backgroundColor: colors.accentRedSoft,
-          borderWidth: 1,
-          borderColor: 'rgba(225, 29, 72, 0.35)',
-        },
-        pressed && !isDisabled && styles.pressed,
-        isDisabled && styles.disabled,
-        style,
-      ]}
-    >
-      <View style={styles.innerRow}>{content}</View>
-    </Pressable>
+    </Animated.View>
   );
 }
 

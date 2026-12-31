@@ -22,22 +22,16 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { PRF_BACEN_2027_EXAMS, isPrfExam } from '@/lib/data/prfBacenEditais';
+import { INITIAL_EXAMS } from '@/lib/data/initialData';
+import {
+  getExamFamily,
+  getExamShortLabel,
+} from '@/lib/examScope';
 import { calculateGuidedPlan, type GuidedPhaseId } from '@/lib/guidedPlan';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, spacing, useAppTheme } from '@/theme/tokens';
-
-const QUICK_SWITCH_LABELS: Record<string, string> = {
-  'exam-prf-2027': 'PRF 2027',
-  'exam-bacen-auditor-p1-2027': 'BACEN Aud. P1',
-  'exam-bacen-auditor-p2-2027': 'BACEN Aud. P2',
-  'exam-bacen-auditor-p3-2027': 'BACEN Aud. P3',
-  'exam-bacen-auditor-p4-2027': 'BACEN Aud. P4',
-  'exam-bacen-tecnico-2027': 'BACEN Técnico',
-  'exam-bacen-procurador-2027': 'BACEN Proc.',
-};
 
 export default function GuidedPlanScreen() {
   const router = useRouter();
@@ -79,7 +73,12 @@ export default function GuidedPlanScreen() {
       ? Math.round((completedCount / plan.milestones.length) * 100)
       : 0;
 
-  const isPrf = isPrfExam(activeExam.id);
+  const examFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const isPrf = examFamily === 'prf';
+  const familyExams = useMemo(
+    () => INITIAL_EXAMS.filter((e) => getExamFamily(e) === examFamily),
+    [examFamily]
+  );
 
   return (
     <AmbientCanvas>
@@ -91,27 +90,36 @@ export default function GuidedPlanScreen() {
         />
 
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Seletor rápido de todos os cargos PRF 2027 e BACEN 2027 */}
+          {/* Seletor agrupado: PRF | BACEN | EBSERH */}
           <Text style={[styles.microLabel, { color: colors.textMuted }]}>
-            TROCA RÁPIDA • PRF 2027 & BACEN 2027 (TODOS OS CARGOS)
+            FOCO BETA • 3 CONCURSOS
           </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.switcherRow}
-          >
-            {PRF_BACEN_2027_EXAMS.map((exam) => {
-              const active = activeExam.id === exam.id;
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(
+              [
+                { id: 'prf', label: 'PRF' },
+                { id: 'bacen', label: 'BACEN' },
+                { id: 'ebserh', label: 'EBSERH' },
+              ] as const
+            ).map((fam) => {
+              const active = examFamily === fam.id;
               return (
                 <Pressable
-                  key={exam.id}
+                  key={fam.id}
                   onPress={() => {
                     haptics.tapLight();
-                    setActiveExam(exam);
+                    if (examFamily !== fam.id) {
+                      const first = INITIAL_EXAMS.find(
+                        (e) => getExamFamily(e) === fam.id
+                      );
+                      if (first) setActiveExam(first);
+                    }
                   }}
                   style={[
                     styles.switchChip,
                     {
+                      flex: 1,
+                      alignItems: 'center',
                       backgroundColor: active
                         ? colors.accentPrimary
                         : colors.bgSurface,
@@ -127,12 +135,60 @@ export default function GuidedPlanScreen() {
                       { color: active ? '#FFFFFF' : colors.textPrimary },
                     ]}
                   >
-                    {QUICK_SWITCH_LABELS[exam.id] || exam.title}
+                    {fam.label}
                   </Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
+
+          {familyExams.length > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.switcherRow}
+            >
+              {familyExams.map((exam) => {
+                const active = activeExam.id === exam.id;
+                const label = getExamShortLabel(exam)
+                  .replace(/^BACEN\s+/i, '')
+                  .replace(/^EBSERH\s+/i, '');
+                return (
+                  <Pressable
+                    key={exam.id}
+                    onPress={() => {
+                      haptics.tapLight();
+                      setActiveExam(exam);
+                    }}
+                    style={[
+                      styles.switchChip,
+                      {
+                        backgroundColor: active
+                          ? colors.accentPrimarySoft
+                          : colors.bgSurface,
+                        borderColor: active
+                          ? colors.accentPrimary
+                          : colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.switchChipText,
+                        {
+                          color: active
+                            ? colors.accentPrimary
+                            : colors.textSecondary,
+                        },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
 
           {/* Hero do Edital & Contagem Regressiva */}
           <Card hero style={styles.heroCard}>

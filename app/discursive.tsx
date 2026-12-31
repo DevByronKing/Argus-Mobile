@@ -21,6 +21,7 @@ import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { MOCK_DISCURSIVE_PROMPTS } from '@/lib/data/initialData';
+import { discursiveMatchesExam, getExamShortLabel } from '@/lib/examScope';
 import type { DiscursiveEvaluation } from '@/lib/types';
 import { aiApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
@@ -35,21 +36,14 @@ export default function DiscursiveScreen() {
     (s) => s.addDiscursiveSubmission
   );
 
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+
   const orderedPrompts = useMemo(() => {
-    const id = (activeExam?.id || '').toLowerCase();
-    const score = (pId: string) => {
-      if (id.includes('prf') && pId.includes('prf')) return 10;
-      if (id.includes('bacen-auditor-p1') && pId.includes('bacen-p1')) return 10;
-      if (id.includes('bacen-auditor-p2') && pId.includes('bacen-p2')) return 10;
-      if (id.includes('bacen-auditor-p3') && pId.includes('bacen-p3')) return 10;
-      if (id.includes('bacen-auditor-p4') && pId.includes('bacen-p4')) return 10;
-      if (id.includes('bacen-tecnico') && pId.includes('bacen-tecnico')) return 10;
-      if (id.includes('bacen-procurador') && pId.includes('bacen-procurador')) return 10;
-      if (id.includes('bacen') && pId.includes('bacen')) return 5;
-      return 0;
-    };
-    return [...MOCK_DISCURSIVE_PROMPTS].sort((a, b) => score(b.id) - score(a.id));
-  }, [activeExam?.id]);
+    const matched = MOCK_DISCURSIVE_PROMPTS.filter((p) =>
+      discursiveMatchesExam(p, activeExam)
+    );
+    return matched.length > 0 ? matched : MOCK_DISCURSIVE_PROMPTS;
+  }, [activeExam]);
 
   const [selectedPromptId, setSelectedPromptId] = useState(
     orderedPrompts[0].id
@@ -66,8 +60,22 @@ export default function DiscursiveScreen() {
   const [evaluation, setEvaluation] = useState<DiscursiveEvaluation | null>(
     null
   );
+  const [evalSource, setEvalSource] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requiresUpgrade, setRequiresUpgrade] = useState(false);
+
+  const [lastSyncedExamId, setLastSyncedExamId] = useState(activeExam.id);
+  const firstPromptId = orderedPrompts[0]?.id;
+  const firstPromptDraft = orderedPrompts[0]?.suggestedDraft || '';
+  if (activeExam.id !== lastSyncedExamId && firstPromptId) {
+    setLastSyncedExamId(activeExam.id);
+    setSelectedPromptId(firstPromptId);
+    setEssayText(firstPromptDraft);
+    setEvaluation(null);
+    setEvalSource(null);
+    setError(null);
+    setRequiresUpgrade(false);
+  }
 
   const estimatedLines = useMemo(() => {
     const chars = essayText.trim().length;
@@ -81,6 +89,7 @@ export default function DiscursiveScreen() {
     const next = orderedPrompts.find((p) => p.id === id);
     setEssayText(next?.suggestedDraft || '');
     setEvaluation(null);
+    setEvalSource(null);
     setError(null);
   };
 
@@ -104,9 +113,11 @@ export default function DiscursiveScreen() {
         minLines: prompt.minLines,
         maxLines: prompt.maxLines,
         totalLinesUsed: estimatedLines,
+        officialAnswerModel: prompt.officialAnswerModel,
       });
 
       setEvaluation(res.evaluation);
+      setEvalSource(res.source || null);
       addDiscursiveSubmission({
         id: `disc-${Date.now()}`,
         promptId: prompt.id,
@@ -134,7 +145,7 @@ export default function DiscursiveScreen() {
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
           title="Redação & Peças"
-          subtitle="Correção pela régua da banca com IA"
+          subtitle={`Correção ${activeExam.banca} • ${examLabel}`}
           showBack
         />
 
@@ -292,11 +303,25 @@ export default function DiscursiveScreen() {
                       {evaluation.finalScore}/100
                     </Text>
                   </View>
-                  <Badge
-                    label={evaluation.passed ? 'APROVADO' : 'EM EVOLUÇÃO'}
-                    tone={evaluation.passed ? 'green' : 'amber'}
-                    hasDot
-                  />
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    <Badge
+                      label={evaluation.passed ? 'APROVADO' : 'EM EVOLUÇÃO'}
+                      tone={evaluation.passed ? 'green' : 'amber'}
+                      hasDot
+                    />
+                    {evalSource ? (
+                      <Badge
+                        label={
+                          evalSource === 'argus_local_engine'
+                            ? 'Motor Argus Offline'
+                            : 'Banca IA Nuvem'
+                        }
+                        tone={
+                          evalSource === 'argus_local_engine' ? 'cyan' : 'blue'
+                        }
+                      />
+                    ) : null}
+                  </View>
                 </View>
 
                 <Text

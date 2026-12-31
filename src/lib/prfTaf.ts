@@ -396,3 +396,49 @@ export const BACEN_POST_EXAM_STAGES: PostExamStage[] = [
     ],
   },
 ];
+
+export const EBSERH_POST_EXAM_STAGES: PostExamStage[] = [
+  {
+    id: 'ebs-stage-1',
+    order: 1,
+    title: 'Prova Objetiva (FGV • 60 questões)',
+    nature: 'Eliminatória e Classificatória',
+    summary: 'Base Nacional EBSERH (Editais 02, 03 e 04): 30 questões básicas (Português 10, Legislação EBSERH 5, SUS 15) + 30 específicas.',
+    checklist: [
+      { id: 'ebs-s1-area', label: 'Confirmar área escolhida (Administrativa, Assistencial ou Médica) e hospital/microrregião' },
+      { id: 'ebs-s1-min', label: 'Revisar nota mínima exigida em Conhecimentos Básicos e Específicos no edital' },
+    ],
+  },
+  {
+    id: 'ebs-stage-2',
+    order: 2,
+    title: 'Avaliação de Títulos & Experiência Profissional',
+    nature: 'Classificatória',
+    summary: 'Pontuação acadêmica (especialização, residência, mestrado, doutorado) e experiência comprovada na área de saúde ou gestão.',
+    checklist: [
+      { id: 'ebs-s2-acad', label: 'Separar diplomas/certificados de pós-graduação e residência em PDF legível' },
+      { id: 'ebs-s2-exp', label: 'Reunir declarações de experiência com CNPJ, cargo, período e atividades' },
+    ],
+  },
+  {
+    id: 'ebs-stage-3',
+    order: 3,
+    title: 'Reserva de Vagas & Procedimentos',
+    nature: 'Eliminatória',
+    summary: 'Confirmação complementar de cotas para pessoas pretas e pardas (PPP) e avaliação biopsicossocial (PcD).',
+    checklist: [
+      { id: 'ebs-s3-cotas', label: 'Conferir prazos de envio de laudos e convocação presencial/remota' },
+    ],
+  },
+  {
+    id: 'ebs-stage-4',
+    order: 4,
+    title: 'Contratação CLT, Exame Admissional & Lotação HU',
+    nature: 'Eliminatória',
+    summary: 'Emprego público sob regime CLT (Lei 12.550/2011) com exame médico ocupacional (ASO) e registro no conselho de classe (quando exigido).',
+    checklist: [
+      { id: 'ebs-s4-conselho', label: 'Assistencial/Médica: registro ativo no conselho (COREN, CRM, CRF etc.)' },
+      { id: 'ebs-s4-vacina', label: 'Atualizar carteira vacinal (Hepatite B, Tétano e exigências NR-32)' },
+    ],
+  },
+];

@@ -25,6 +25,11 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import {
+  getExamFamilyTag,
+  getExamQuestionInstitutionFilter,
+  getExamShortLabel,
+} from '@/lib/examScope';
+import {
   getRemainingFreeQuota,
   isFreeQuotaExhausted,
 } from '@/lib/freeQuota';
@@ -43,11 +48,18 @@ import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 export default function SimulatorScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { banca, subject } = useLocalSearchParams<{
+  const activeExam = useStudyStore((s) => s.activeExam);
+  const { banca, subject, institution } = useLocalSearchParams<{
     banca?: string;
     subject?: string;
+    institution?: string;
   }>();
-  const activeBanca = banca || 'Todas';
+  const activeBanca = banca || activeExam.banca || 'FGV';
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+  const effectiveInstitution = useMemo(
+    () => institution || getExamQuestionInstitutionFilter(activeExam),
+    [institution, activeExam]
+  );
 
   const hasActivePlan = useAuthStore((s) => s.hasActivePlan);
   const recordQuestionResult = useStudyStore((s) => s.recordQuestionResult);
@@ -86,35 +98,28 @@ export default function SimulatorScreen() {
   const [requiresUpgrade, setRequiresUpgrade] = useState(false);
   const [flashcardSaved, setFlashcardSaved] = useState(false);
 
-  const activeExam = useStudyStore((s) => s.activeExam);
-
-  const examInstitutionFilter = useMemo(() => {
-    const id = (activeExam?.id || '').toLowerCase();
-    if (id.includes('prf-2027')) return 'prf';
-    if (id.includes('bacen-auditor-p1')) return 'bacen auditor|bacen auditor p1';
-    if (id.includes('bacen-auditor-p2')) return 'bacen auditor|bacen auditor p2';
-    if (id.includes('bacen-auditor-p3')) return 'bacen auditor|bacen auditor p3';
-    if (id.includes('bacen-auditor-p4')) return 'bacen auditor|bacen auditor p4';
-    if (id.includes('bacen-tecnico')) return 'bacen técnico|bacen tecnico';
-    if (id.includes('bacen-procurador')) return 'bacen procurador';
-    return undefined;
-  }, [activeExam?.id]);
-
   useEffect(() => {
     let mounted = true;
     (async () => {
       setLoading(true);
+      setIndex(0);
+      setSubjectFilter('Todas');
+      setSelectedId(null);
+      setEliminatedIds([]);
+      setRevealed(false);
       const res = await questionsApi.fetchQuestions({
         banca: activeBanca,
         subject: subject || undefined,
-        institution: !subject ? examInstitutionFilter : undefined,
+        institution: effectiveInstitution,
         limit: 120,
       });
       if (!mounted) return;
       const list =
         res.questions.length > 0
           ? res.questions
-          : ALL_OFFICIAL_QUESTIONS.slice(0, 20);
+          : ALL_OFFICIAL_QUESTIONS.filter(
+              (q) => q.banca.toLowerCase() === activeBanca.toLowerCase()
+            ).slice(0, 20);
       setQuestions(list);
       setCachedQuestions(list);
       setSourceTag(res.source);
@@ -135,7 +140,7 @@ export default function SimulatorScreen() {
     return () => {
       mounted = false;
     };
-  }, [activeBanca, subject, examInstitutionFilter, setCachedQuestions]);
+  }, [activeBanca, subject, effectiveInstitution, setCachedQuestions]);
 
   const availableSubjects = useMemo(() => {
     const set = new Set<string>();
@@ -148,29 +153,6 @@ export default function SimulatorScreen() {
     const sub = questions.filter((q) => q.subjectName === subjectFilter);
     return sub.length > 0 ? sub : questions;
   }, [questions, subjectFilter]);
-
-  useEffect(() => {
-    if (
-      questions.length > 0 &&
-      index === Math.max(1, filteredQuestions.length - 3)
-    ) {
-      questionsApi
-        .fetchQuestions({ banca: activeBanca, limit: 25 })
-        .then((res) => {
-          if (res.questions.length > questions.length) {
-            setQuestions(res.questions);
-            setCachedQuestions(res.questions);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [
-    index,
-    questions.length,
-    filteredQuestions.length,
-    activeBanca,
-    setCachedQuestions,
-  ]);
 
   useEffect(() => {
     if (loading || revealed) return;
@@ -321,6 +303,11 @@ export default function SimulatorScreen() {
       back: diagnosis?.flashcardBack || currentQuestion.explanation,
       errorOriginQuestionId: currentQuestion.id,
       nextReviewDate: new Date().toISOString().split('T')[0],
+      tags: [
+        getExamFamilyTag(activeExam),
+        currentQuestion.banca,
+        currentQuestion.subjectName,
+      ],
     });
     setFlashcardSaved(true);
   };
@@ -329,10 +316,10 @@ export default function SimulatorScreen() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
-          title={`Simulador • ${activeBanca}`}
+          title={examLabel}
           subtitle={
             currentQuestion
-              ? `Questão ${safeIdx + 1} de ${filteredQuestions.length}${!hasActivePlan ? ` • ${remainingFreeQuestions} grátis` : ` • ${sourceTag === 'api' ? 'Online' : 'Cache Offline'}`}`
+              ? `${activeBanca} • Q ${safeIdx + 1}/${filteredQuestions.length}${!hasActivePlan ? ` • ${remainingFreeQuestions} grátis` : ` • ${sourceTag === 'api' ? 'Online' : 'Offline'}`}`
               : 'Carregando lote...'
           }
           showBack

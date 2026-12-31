@@ -23,10 +23,42 @@ import { Lock } from 'lucide-react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ArgusLogo } from '@/components/ArgusLogo';
 import { Button } from '@/components/ui/Button';
+import { flashcardMatchesExam, mistakeMatchesExam } from '@/lib/examScope';
+import { extractOAuthTokenFromUrl } from '@/lib/oauthDeepLink';
+import { toLocalDateKey } from '@/lib/studyStreak';
 import { biometricsService } from '@/services/biometrics';
+import { notificationsService } from '@/services/notifications';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
+
+function syncScheduledNotifications() {
+  const study = useStudyStore.getState();
+  const prefs = study.notificationPrefs;
+  if (!prefs?.enabled) return;
+  const auth = useAuthStore.getState();
+  const activeExam = study.activeExam;
+  const today = toLocalDateKey();
+  const dueFlashcardsCount = study.flashcards.filter(
+    (c) =>
+      flashcardMatchesExam(c, activeExam) &&
+      new Date(c.nextReviewDate).getTime() <= Date.now()
+  ).length;
+  const pendingMistakesCount = study.mistakes.filter(
+    (m) => !m.isOvercome && mistakeMatchesExam(m, activeExam)
+  ).length;
+  notificationsService
+    .syncAllNotifications({
+      prefs,
+      studentName: auth.studentProfile.name,
+      activeExam,
+      dueFlashcardsCount,
+      pendingMistakesCount,
+      streakDays: study.metrics.streakDays || 0,
+      studiedToday: study.metrics.lastActiveDate === today,
+    })
+    .catch(() => {});
+}
 
 export default function RootLayout() {
   const { colors, isDark } = useAppTheme();
@@ -37,9 +69,11 @@ export default function RootLayout() {
   const refreshSession = useAuthStore((s) => s.refreshSession);
   const handleOAuthToken = useAuthStore((s) => s.handleOAuthToken);
   const biometricLockEnabled = useStudyStore((s) => s.biometricLockEnabled);
+  const recordDailyActivity = useStudyStore((s) => s.recordDailyActivity);
 
   const [isBiometricLocked, setIsBiometricLocked] = useState(false);
   const appStateRef = useRef<string | null | undefined>(AppState.currentState);
+  const lastHandledTokenRef = useRef<string | null>(null);
 
   useFonts({
     PlusJakartaSans_400Regular,
@@ -60,6 +94,8 @@ export default function RootLayout() {
 
   useEffect(() => {
     hydrateSession();
+    recordDailyActivity();
+    syncScheduledNotifications();
 
     const sub = AppState.addEventListener(
       'change',
@@ -69,6 +105,8 @@ export default function RootLayout() {
 
         if (nextState === 'active') {
           refreshSession();
+          recordDailyActivity();
+          syncScheduledNotifications();
           if (
             Platform.OS !== 'web' &&
             prev === 'background' &&
@@ -88,11 +126,9 @@ export default function RootLayout() {
 
     const handleDeepLink = (url: string | null) => {
       if (!url) return;
-      const parsed = Linking.parse(url);
-      const token =
-        (parsed.queryParams?.access_token as string | undefined) ||
-        (parsed.queryParams?.token as string | undefined);
-      if (token) {
+      const token = extractOAuthTokenFromUrl(url);
+      if (token && token !== lastHandledTokenRef.current) {
+        lastHandledTokenRef.current = token;
         handleOAuthToken(token);
       }
     };
@@ -106,7 +142,7 @@ export default function RootLayout() {
       sub.remove();
       linkSub.remove();
     };
-  }, [hydrateSession, refreshSession, handleOAuthToken]);
+  }, [hydrateSession, refreshSession, handleOAuthToken, recordDailyActivity]);
 
   const showBiometricLock = biometricLockEnabled && isBiometricLocked;
 
@@ -117,7 +153,9 @@ export default function RootLayout() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.bgCanvas },
-          animation: 'slide_from_right',
+          animation:
+            Platform.OS === 'ios' ? 'ios_from_right' : 'fade_from_bottom',
+          animationDuration: 220,
         }}
       >
         <Stack.Screen
@@ -127,6 +165,8 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/callback" options={{ animation: 'fade' }} />
+        <Stack.Screen name="+not-found" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboarding/index" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
         <Stack.Screen name="simulator" />

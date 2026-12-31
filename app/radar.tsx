@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { CONCURSOS_RADAR_DATA } from '@/lib/data/concursos';
+import { isFocusConcurso } from '@/lib/examScope';
 import type { ConcursoRadarItem, ConcursoStatus } from '@/lib/types';
 import { radarApi } from '@/services/api';
 import { haptics } from '@/services/haptics';
@@ -58,9 +59,13 @@ export default function RadarScreen() {
     setLoadingFeed(true);
     try {
       const res = await radarApi.fetchConcursos();
-      if (res.items.length > 0) {
-        setRadarItems(res.items);
+      const focused = res.items.filter((item) => isFocusConcurso(item));
+      if (focused.length > 0) {
+        setRadarItems(focused);
         setCatalogSource(res.source);
+      } else {
+        setRadarItems(CONCURSOS_RADAR_DATA);
+        setCatalogSource('fallback');
       }
     } finally {
       setLoadingFeed(false);
@@ -72,8 +77,10 @@ export default function RadarScreen() {
     radarApi
       .fetchConcursos()
       .then((res) => {
-        if (!mounted || res.items.length === 0) return;
-        setRadarItems(res.items);
+        if (!mounted) return;
+        const focused = res.items.filter((item) => isFocusConcurso(item));
+        if (focused.length === 0) return;
+        setRadarItems(focused);
         setCatalogSource(res.source);
       })
       .catch(() => {});
@@ -112,8 +119,8 @@ export default function RadarScreen() {
     <AmbientCanvas>
       <SafeAreaView style={styles.safe}>
         <ScreenHeader
-          title="Radar de Concursos & TRTs"
-          subtitle="Editais abertos, confirmados e previstos"
+          title="Radar • PRF, BACEN & EBSERH"
+          subtitle="Editais em foco nesta fase beta"
           showBack
         />
 

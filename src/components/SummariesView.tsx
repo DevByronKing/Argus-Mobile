@@ -29,26 +29,18 @@ import { Card } from '@/components/ui/Card';
 import { InputField } from '@/components/ui/InputField';
 import { useNeuralAudioPlayer } from '@/hooks/useNeuralAudioPlayer';
 import { INITIAL_MICRO_SUMMARIES } from '@/lib/data/summaries';
-import type { ExamNotice, SmartSubjectSummary } from '@/lib/types';
+import {
+  getExamFamilyTag,
+  getExamShortLabel,
+  summaryMatchesExam,
+} from '@/lib/examScope';
+import type { SmartSubjectSummary } from '@/lib/types';
 import { aiApi } from '@/services/api';
 import { canUseNeuralAudio } from '@/services/elevenLabsAudio';
 import { haptics } from '@/services/haptics';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
-
-function summaryMatchesExam(
-  item: SmartSubjectSummary,
-  exam: ExamNotice
-): boolean {
-  const haystack = `${item.subjectName} ${item.topicName} ${item.banca} ${(item.tags || []).join(' ')}`.toLowerCase();
-  if (exam.banca && haystack.includes(exam.banca.toLowerCase())) return true;
-  const subTerms = exam.subjects
-    .map((s) => s.name.toLowerCase())
-    .flatMap((n) => n.split(/[^a-z0-9áéíóúãõç]+/))
-    .filter((w) => w.length >= 4 && w !== 'direito');
-  return subTerms.some((t) => haystack.includes(t));
-}
 
 export function SummariesView() {
   const router = useRouter();
@@ -71,7 +63,7 @@ export function SummariesView() {
     toggleAudio,
   } = useNeuralAudioPlayer();
 
-  const [scope, setScope] = useState<'edital' | 'all'>('edital');
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
   const [query, setQuery] = useState('');
   const [savedIds, setSavedIds] = useState<string[]>([]);
 
@@ -106,20 +98,16 @@ export function SummariesView() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const byScope =
-      scope === 'edital'
-        ? allSummaries.filter((s) => summaryMatchesExam(s, activeExam))
-        : allSummaries;
-    const base = byScope.length > 0 ? byScope : allSummaries;
-    if (!q) return base;
-    return base.filter(
+    const scoped = allSummaries.filter((s) => summaryMatchesExam(s, activeExam));
+    if (!q) return scoped;
+    return scoped.filter(
       (s) =>
         s.title.toLowerCase().includes(q) ||
         s.subjectName.toLowerCase().includes(q) ||
         s.topicName.toLowerCase().includes(q) ||
         s.banca.toLowerCase().includes(q)
     );
-  }, [allSummaries, query, scope, activeExam]);
+  }, [allSummaries, query, activeExam]);
 
   const handleNeuralAudio = async (item: SmartSubjectSummary) => {
     haptics.tapLight();
@@ -155,7 +143,7 @@ export function SummariesView() {
       front: `[Resumo 80/20 • ${item.banca}] ${item.title}`,
       back: `${item.coreConcept || ''}\n• ${item.keyPoints[0] || ''}\n⚠️ Pegadinha: ${item.bancaTrapAlert}`,
       nextReviewDate: new Date().toISOString().split('T')[0],
-      tags: item.tags,
+      tags: [getExamFamilyTag(activeExam), ...(item.tags || [])],
     });
     setSavedIds((prev) => [...prev, item.id]);
   };
@@ -216,7 +204,7 @@ export function SummariesView() {
           ? mnemonicLine.replace(/^(?:como não esquecer\s*\(macete\)|mnemônico|macete)\s*:\s*/i, '')
           : undefined,
         isCustomAiGenerated: true,
-        tags: [activeExam.banca],
+        tags: [getExamFamilyTag(activeExam), activeExam.banca],
       };
 
       addCustomSummary(created);
@@ -236,41 +224,15 @@ export function SummariesView() {
   return (
     <View style={styles.listGap}>
       <View style={styles.scopeRow}>
-        {(
-          [
-            { id: 'edital', label: `Meu Edital (${activeExam.banca})` },
-            { id: 'all', label: `Todos (${allSummaries.length})` },
-          ] as const
-        ).map((tab) => {
-          const active = scope === tab.id;
-          return (
-            <Pressable
-              key={tab.id}
-              onPress={() => setScope(tab.id)}
-              style={[
-                styles.scopeChip,
-                {
-                  backgroundColor: active
-                    ? colors.accentPrimary
-                    : colors.bgSurface,
-                  borderColor: active
-                    ? colors.accentPrimary
-                    : colors.borderStrong,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.scopeChipText,
-                  { color: active ? '#FFFFFF' : colors.textSecondary },
-                ]}
-                numberOfLines={1}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <Badge
+          label={`Foco: ${examLabel} (${activeExam.banca})`}
+          tone="brand"
+          hasDot
+        />
+        <Badge
+          label={`${filtered.length} resumo${filtered.length === 1 ? '' : 's'}`}
+          tone="cyan"
+        />
       </View>
 
       <View style={styles.topActionsRow}>

@@ -31,6 +31,14 @@ import {
   evaluateAchievements,
 } from '@/lib/data/achievements';
 import { getGuardianById } from '@/lib/guardians';
+import {
+  flashcardMatchesExam,
+  getExamFamily,
+  getExamShortLabel,
+  mistakeMatchesExam,
+  mockExamMatchesExam,
+} from '@/lib/examScope';
+import { MOCK_FULL_EXAMS } from '@/lib/data/mockExams';
 import { matchPopularTarget } from '@/lib/onboardingCatalog';
 import { getDueCards } from '@/lib/sm2';
 import { haptics } from '@/services/haptics';
@@ -55,6 +63,9 @@ export default function HomeTab() {
   const discursiveHistory = useStudyStore((s) => s.discursiveHistory);
   const dailyMissions = useStudyStore((s) => s.dailyMissions);
 
+  const examFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+
   const guardian = useMemo(
     () => getGuardianById(profile.guardianAnimalId),
     [profile.guardianAnimalId]
@@ -66,13 +77,22 @@ export default function HomeTab() {
   );
 
   const dueFlashcardsCount = useMemo(
-    () => getDueCards(flashcards).length,
-    [flashcards]
+    () =>
+      getDueCards(flashcards.filter((c) => flashcardMatchesExam(c, activeExam)))
+        .length,
+    [flashcards, activeExam]
   );
 
   const pendingMistakesCount = useMemo(
-    () => mistakes.filter((m) => !m.isOvercome).length,
-    [mistakes]
+    () =>
+      mistakes.filter((m) => !m.isOvercome && mistakeMatchesExam(m, activeExam))
+        .length,
+    [mistakes, activeExam]
+  );
+
+  const scopedMocksCount = useMemo(
+    () => MOCK_FULL_EXAMS.filter((m) => mockExamMatchesExam(m, activeExam)).length,
+    [activeExam]
   );
 
   const editalMastery = useMemo(() => {
@@ -96,7 +116,7 @@ export default function HomeTab() {
   const quickActions = [
     {
       title: 'Simulador',
-      sub: 'Questões + Tesoura',
+      sub: `${examLabel} • ${activeExam.banca}`,
       icon: Crosshair,
       color: colors.accentPrimary,
       bg: colors.accentPrimarySoft,
@@ -104,7 +124,10 @@ export default function HomeTab() {
     },
     {
       title: 'Simulados',
-      sub: 'Cebraspe 1x1, FGV & Ao Vivo',
+      sub:
+        scopedMocksCount > 0
+          ? `${scopedMocksCount} caderno${scopedMocksCount > 1 ? 's' : ''} • ${activeExam.banca}`
+          : `Cronometrado • ${activeExam.banca}`,
       icon: Timer,
       color: colors.accentAmber,
       bg: colors.accentAmberSoft,
@@ -128,7 +151,7 @@ export default function HomeTab() {
     },
     {
       title: 'Resumos',
-      sub: 'Direto ao ponto e macetes',
+      sub: `Direto ao ponto • ${examLabel}`,
       icon: BookOpen,
       color: colors.accentIndigo,
       bg: colors.accentIndigoSoft,
@@ -136,7 +159,7 @@ export default function HomeTab() {
     },
     {
       title: 'Redação & Peças',
-      sub: 'Correção com IA',
+      sub: `Correção ${activeExam.banca}`,
       icon: Feather,
       color: colors.accentGreen,
       bg: colors.accentGreenSoft,
@@ -144,7 +167,7 @@ export default function HomeTab() {
     },
     {
       title: 'Concursos Abertos',
-      sub: 'Radar nacional & TRTs',
+      sub: 'PRF, BACEN & EBSERH',
       icon: Radar,
       color: colors.accentPrimary,
       bg: colors.accentPrimarySoft,
@@ -160,15 +183,20 @@ export default function HomeTab() {
     },
     {
       title: 'Trilha Guiada',
-      sub: '4 fases • PRF & BACEN 2027',
+      sub: `4 fases • ${examLabel}`,
       icon: Compass,
       color: colors.accentCyan,
       bg: colors.accentCyanSoft,
       route: '/guided-plan',
     },
     {
-      title: 'TAF & Etapas',
-      sub: 'Índices PRF + Checklist BACEN',
+      title: examFamily === 'prf' ? 'TAF & Etapas PRF' : `Etapas ${examLabel}`,
+      sub:
+        examFamily === 'prf'
+          ? '5 testes + etapas PRF'
+          : examFamily === 'bacen'
+            ? 'Títulos, Sindicância & PROCAP'
+            : 'Títulos, cotas & CLT',
       icon: Activity,
       color: colors.accentRed,
       bg: colors.accentRedSoft,

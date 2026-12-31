@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs, useRouter } from 'expo-router';
 import {
@@ -10,6 +10,7 @@ import {
   User,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { mistakeMatchesExam } from '@/lib/examScope';
 import { haptics } from '@/services/haptics';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, radius, useAppTheme } from '@/theme/tokens';
@@ -22,15 +23,109 @@ const DOCK_ITEMS = [
   { name: 'profile', label: 'Perfil', Icon: User },
 ] as const;
 
+function DockTabButton({
+  label,
+  Icon,
+  isFocused,
+  isDark,
+  gradientDockActive,
+  showBadge,
+  pendingMistakes,
+  onPress,
+}: {
+  label: string;
+  Icon: typeof Compass;
+  isFocused: boolean;
+  isDark: boolean;
+  gradientDockActive: readonly [string, string, ...string[]];
+  showBadge: boolean;
+  pendingMistakes: number;
+  onPress: () => void;
+}) {
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+
+  const animateTo = (toValue: number) => {
+    Animated.spring(scaleAnim, {
+      toValue,
+      useNativeDriver: true,
+      speed: 28,
+      bounciness: 6,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={isFocused ? { selected: true } : {}}
+      onPress={onPress}
+      onPressIn={() => animateTo(0.92)}
+      onPressOut={() => animateTo(1)}
+      style={styles.itemSlot}
+    >
+      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        {isFocused ? (
+          <LinearGradient
+            colors={gradientDockActive}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.activePill}
+          >
+            <Icon size={19} color="#FFFFFF" />
+            <Text
+              style={styles.activeLabel}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.15}
+            >
+              {label}
+            </Text>
+            <View
+              style={[
+                styles.glowBar,
+                { backgroundColor: isDark ? '#22D3EE' : '#FFFFFF' },
+              ]}
+            />
+          </LinearGradient>
+        ) : (
+          <View style={styles.inactivePill}>
+            <Icon size={19} color={isDark ? '#94A3B8' : '#475569'} />
+            <Text
+              style={[
+                styles.inactiveLabel,
+                { color: isDark ? '#94A3B8' : '#475569' },
+              ]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.15}
+            >
+              {label}
+            </Text>
+          </View>
+        )}
+      </Animated.View>
+
+      {showBadge ? (
+        <View style={styles.floatingBadge}>
+          <Text style={styles.floatingBadgeText}>
+            {pendingMistakes > 9 ? '9+' : pendingMistakes}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 function ArgusFloatingDock({ state, navigation }: any) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useAppTheme();
   const mistakes = useStudyStore((s) => s.mistakes);
+  const activeExam = useStudyStore((s) => s.activeExam);
 
   const pendingMistakes = useMemo(
-    () => mistakes.filter((m) => !m.isOvercome).length,
-    [mistakes]
+    () =>
+      mistakes.filter((m) => !m.isOvercome && mistakeMatchesExam(m, activeExam))
+        .length,
+    [mistakes, activeExam]
   );
 
   return (
@@ -48,9 +143,7 @@ function ArgusFloatingDock({ state, navigation }: any) {
           styles.dockCapsule,
           {
             backgroundColor: colors.bgDock,
-            borderColor: isDark
-              ? 'rgba(255, 255, 255, 0.12)'
-              : '#E2E8F0',
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : '#E2E8F0',
           },
           isDark ? styles.dockShadowDark : styles.dockShadowLight,
         ]}
@@ -58,7 +151,6 @@ function ArgusFloatingDock({ state, navigation }: any) {
         {state.routes.map((route: any, index: number) => {
           const meta =
             DOCK_ITEMS.find((d) => d.name === route.name) || DOCK_ITEMS[0];
-          const Icon = meta.Icon;
           const isFocused = state.index === index;
           const showBadge = route.name === 'train' && pendingMistakes > 0;
 
@@ -87,63 +179,17 @@ function ArgusFloatingDock({ state, navigation }: any) {
           };
 
           return (
-            <Pressable
+            <DockTabButton
               key={route.key}
-              accessibilityRole="tab"
-              accessibilityLabel={meta.label}
-              accessibilityState={isFocused ? { selected: true } : {}}
+              label={meta.label}
+              Icon={meta.Icon}
+              isFocused={isFocused}
+              isDark={isDark}
+              gradientDockActive={colors.gradientDockActive}
+              showBadge={showBadge}
+              pendingMistakes={pendingMistakes}
               onPress={onPress}
-              style={styles.itemSlot}
-            >
-              {isFocused ? (
-                <LinearGradient
-                  colors={colors.gradientDockActive}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0, y: 1 }}
-                  style={styles.activePill}
-                >
-                  <Icon size={19} color="#FFFFFF" />
-                  <Text
-                    style={styles.activeLabel}
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={1.15}
-                  >
-                    {meta.label}
-                  </Text>
-                  <View
-                    style={[
-                      styles.glowBar,
-                      { backgroundColor: isDark ? '#22D3EE' : '#FFFFFF' },
-                    ]}
-                  />
-                </LinearGradient>
-              ) : (
-                <View style={styles.inactivePill}>
-                  <Icon
-                    size={19}
-                    color={isDark ? '#94A3B8' : '#475569'}
-                  />
-                  <Text
-                    style={[
-                      styles.inactiveLabel,
-                      { color: isDark ? '#94A3B8' : '#475569' },
-                    ]}
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={1.15}
-                  >
-                    {meta.label}
-                  </Text>
-                </View>
-              )}
-
-              {showBadge ? (
-                <View style={styles.floatingBadge}>
-                  <Text style={styles.floatingBadgeText}>
-                    {pendingMistakes > 9 ? '9+' : pendingMistakes}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
+            />
           );
         })}
       </View>
@@ -157,6 +203,11 @@ export default function TabsLayout() {
       tabBar={(props) => <ArgusFloatingDock {...props} />}
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
+        transitionSpec: {
+          animation: 'timing',
+          config: { duration: 200 },
+        },
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Início' }} />

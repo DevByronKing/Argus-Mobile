@@ -1,5 +1,11 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import {
+  buildNotificationPlan,
+  type NotificationPrefs,
+  type PlannedNotification,
+} from '@/lib/notificationCatalog';
+import type { ExamNotice } from '@/lib/types';
 
 export const ANDROID_CHANNEL_ID = 'argus-study-reminders';
 
@@ -39,7 +45,7 @@ async function ensureAndroidChannel(
 
   try {
     await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-      name: 'Lembretes de Estudo Argus',
+      name: 'Lembretes e Metas Argus',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 200, 150, 200],
       lightColor: '#2563EB',
@@ -47,6 +53,56 @@ async function ensureAndroidChannel(
     });
     channelConfigured = true;
   } catch {}
+}
+
+async function scheduleSingle(
+  Notifications: NonNullable<Awaited<ReturnType<typeof loadNotifications>>>,
+  item: PlannedNotification
+) {
+  const channelProps =
+    Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {};
+
+  if (item.kind === 'daily') {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: item.title, body: item.body, sound: true },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: item.hour,
+        minute: item.minute,
+        ...channelProps,
+      },
+    });
+  } else if (item.kind === 'weekly') {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: item.title, body: item.body, sound: true },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+        weekday: item.weekday,
+        hour: item.hour,
+        minute: item.minute,
+        ...channelProps,
+      },
+    });
+  } else if (item.kind === 'interval') {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: item.title, body: item.body, sound: true },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: item.seconds,
+        repeats: false,
+        ...channelProps,
+      },
+    });
+  } else if (item.kind === 'date') {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: item.title, body: item.body, sound: true },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(item.dateIso),
+        ...channelProps,
+      },
+    });
+  }
 }
 
 export const notificationsService = {
@@ -65,6 +121,41 @@ export const notificationsService = {
     }
   },
 
+  async syncAllNotifications(ctx: {
+    prefs: NotificationPrefs;
+    studentName?: string;
+    activeExam: ExamNotice;
+    dueFlashcardsCount: number;
+    pendingMistakesCount: number;
+    streakDays: number;
+    studiedToday: boolean;
+  }): Promise<{ ok: boolean; scheduledCount: number }> {
+    const Notifications = await loadNotifications();
+    if (!Notifications) return { ok: false, scheduledCount: 0 };
+
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      if (!ctx.prefs.enabled) {
+        return { ok: true, scheduledCount: 0 };
+      }
+      const granted = await this.requestPermission();
+      if (!granted) return { ok: false, scheduledCount: 0 };
+      await ensureAndroidChannel(Notifications);
+
+      const plan = buildNotificationPlan(ctx);
+      let scheduled = 0;
+      for (const item of plan) {
+        try {
+          await scheduleSingle(Notifications, item);
+          scheduled += 1;
+        } catch {}
+      }
+      return { ok: scheduled > 0, scheduledCount: scheduled };
+    } catch {
+      return { ok: false, scheduledCount: 0 };
+    }
+  },
+
   async scheduleDailyStudyReminder(
     hour: number = 19,
     minute: number = 0
@@ -80,7 +171,7 @@ export const notificationsService = {
       await Notifications.scheduleNotificationAsync({
         content: {
           title: 'Argus • Hora do Ciclo de Estudos',
-          body: 'Seus flashcards SM-2 e questões da banca estão prontos. Mantenha sua ofensiva!',
+          body: 'Seus flashcards SM-2 e questões do edital estão prontos. Mantenha sua constância!',
           sound: true,
         },
         trigger: {
@@ -97,7 +188,7 @@ export const notificationsService = {
   },
 
   async sendTestNotification(
-    delaySeconds: number = 5
+    delaySeconds: number = 4
   ): Promise<{ ok: boolean; reason?: string }> {
     if (Platform.OS === 'web') {
       return {
@@ -121,15 +212,15 @@ export const notificationsService = {
         return {
           ok: false,
           reason:
-            'Permissão de notificações negada. Habilite nas configurações do Android para o Expo Go / Argus.',
+            'Permissão de notificações negada. Habilite nas configurações do aparelho para o Argus.',
         };
       }
 
       await ensureAndroidChannel(Notifications);
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: 'Argus • Notificação Validada!',
-          body: 'Suas notificações locais do ciclo de estudos estão funcionando perfeitamente.',
+          title: 'Argus • Notificações Ativas!',
+          body: 'Você receberá lembretes do ciclo, SM-2, constância, simulados e contagem da prova.',
           sound: true,
         },
         trigger: {

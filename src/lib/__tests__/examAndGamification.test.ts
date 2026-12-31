@@ -183,8 +183,10 @@ test('psychometrics and smart summaries catalogs are populated and valid', () =>
   }
 });
 
-test('MOCK_FULL_EXAMS enforces strict per-institution question purity and honest non-official labeling', () => {
-  assert.equal(MOCK_FULL_EXAMS.length, 15);
+test('MOCK_FULL_EXAMS enforces strict per-institution question purity and honest non-official labeling', async () => {
+  const { ALL_OFFICIAL_QUESTIONS } = await import('../questions/index.ts');
+  assert.ok(ALL_OFFICIAL_QUESTIONS.length >= 330, `Expected >= 330 questions preserved, got ${ALL_OFFICIAL_QUESTIONS.length}`);
+  assert.equal(MOCK_FULL_EXAMS.length, 18);
 
   const checkInst = (id: string, predicate: (instLower: string) => boolean) => {
     const exam = MOCK_FULL_EXAMS.find((e) => e.id === id);
@@ -215,6 +217,9 @@ test('MOCK_FULL_EXAMS enforces strict per-institution question purity and honest
   checkInst('sim-bacen-auditor-p4-fgv', (inst) => inst === 'bacen auditor' || inst === 'bacen auditor p4');
   checkInst('sim-bacen-tecnico-fgv', (inst) => inst === 'bacen técnico' || inst === 'bacen tecnico');
   checkInst('sim-bacen-procurador-cebraspe', (inst) => inst === 'bacen procurador');
+  checkInst('sim-ebserh-adm-fgv', (inst) => inst === 'ebserh' || inst === 'ebserh adm');
+  checkInst('sim-ebserh-assist-fgv', (inst) => inst === 'ebserh' || inst === 'ebserh assist');
+  checkInst('sim-ebserh-med-fgv', (inst) => inst === 'ebserh' || inst === 'ebserh med');
 });
 
 test('buildLiveSupabaseExams groups real Supabase questions by banca and institution', () => {

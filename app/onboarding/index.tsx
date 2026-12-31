@@ -49,6 +49,7 @@ import {
 } from '@/lib/onboardingCatalog';
 import type {
   GuardianAnimalId,
+  StudentGender,
   StudentProfile,
   StudyPainPointId,
 } from '@/lib/types';
@@ -64,6 +65,15 @@ import {
 } from '@/theme/tokens';
 
 const TOTAL_STEPS = 5;
+
+const GENDER_OPTIONS: { id: StudentGender; label: string }[] = [
+  { id: 'masculino', label: 'Masculino' },
+  { id: 'feminino', label: 'Feminino' },
+  { id: 'outro', label: 'Outro' },
+  { id: 'prefiro_nao_informar', label: 'Prefiro não informar' },
+];
+
+const FOCUSED_CAREER_IDS = new Set(['policial', 'controle', 'saude']);
 
 function renderPainIcon(id: StudyPainPointId, color: string) {
   switch (id) {
@@ -96,22 +106,38 @@ export default function OnboardingScreen() {
   const [mainPainPoint, setMainPainPoint] = useState<StudyPainPointId>(
     draft?.mainPainPoint || existingProfile.mainPainPoint || 'pegadinhas'
   );
-  const [fullName, setFullName] = useState(
-    draft?.fullName || existingProfile.name || ''
-  );
+  const [fullName, setFullName] = useState(() => {
+    const raw = draft?.fullName || existingProfile.name || '';
+    return raw === 'Concurseiro(a)' ? '' : raw;
+  });
   const [warName, setWarName] = useState(
     draft?.warName || existingProfile.warName || ''
   );
+  const [ageInput, setAgeInput] = useState(() => {
+    const val = draft?.age ?? existingProfile.age;
+    return typeof val === 'number' && val > 0 ? String(val) : '';
+  });
+  const [gender, setGender] = useState<StudentGender | undefined>(
+    draft?.gender ?? existingProfile.gender
+  );
+  const [step2Error, setStep2Error] = useState<string | null>(null);
   const [targetCareer, setTargetCareer] = useState<
     StudentProfile['targetCareer']
-  >(draft?.targetCareer || existingProfile.targetCareer || 'tribunais');
+  >(() => {
+    const candidate = draft?.targetCareer || existingProfile.targetCareer;
+    return candidate && FOCUSED_CAREER_IDS.has(candidate)
+      ? candidate
+      : 'policial';
+  });
   const [targetExamTitle, setTargetExamTitle] = useState(
     draft?.targetExamTitle ||
-      existingProfile.targetExamTitle ||
-      POPULAR_TARGETS[0].title
+      (existingProfile.targetExamTitle &&
+      /(prf|bacen|banco central|ebserh)/i.test(existingProfile.targetExamTitle)
+        ? existingProfile.targetExamTitle
+        : POPULAR_TARGETS[0].title)
   );
   const [targetBanca, setTargetBanca] = useState(
-    draft?.targetBanca || existingProfile.targetBanca || 'Vunesp'
+    draft?.targetBanca || existingProfile.targetBanca || 'Cebraspe'
   );
   const [dailyHoursGoal, setDailyHoursGoal] = useState(
     draft?.dailyHoursGoal || existingProfile.dailyHoursGoal || 4
@@ -135,7 +161,7 @@ export default function OnboardingScreen() {
   });
   const [showAllCareers, setShowAllCareers] = useState(false);
   const [guardianId, setGuardianId] = useState<GuardianAnimalId>(
-    draft?.guardianAnimalId || existingProfile.guardianAnimalId || 'gaviao'
+    draft?.guardianAnimalId || existingProfile.guardianAnimalId || 'lobo'
   );
   const [examSearch, setExamSearch] = useState('');
   const [commitmentSigned, setCommitmentSigned] = useState<boolean>(
@@ -143,10 +169,16 @@ export default function OnboardingScreen() {
   );
 
   useEffect(() => {
+    const parsedAge = Number(ageInput);
     saveOnboardingDraft({
       step,
       fullName,
       warName,
+      age:
+        Number.isInteger(parsedAge) && parsedAge >= 14 && parsedAge <= 99
+          ? parsedAge
+          : undefined,
+      gender,
       targetCareer,
       targetExamTitle,
       targetBanca,
@@ -161,6 +193,8 @@ export default function OnboardingScreen() {
     step,
     fullName,
     warName,
+    ageInput,
+    gender,
     targetCareer,
     targetExamTitle,
     targetBanca,
@@ -217,6 +251,26 @@ export default function OnboardingScreen() {
   const weeklyHours = dailyHoursGoal * 7;
 
   const goNext = () => {
+    if (step === 2) {
+      const cleanName = fullName.trim();
+      const parsedAge = Number(ageInput);
+      if (cleanName.length < 2) {
+        setStep2Error('Informe seu nome (mínimo de 2 letras) para continuar.');
+        haptics.notifyWarning();
+        return;
+      }
+      if (!Number.isInteger(parsedAge) || parsedAge < 14 || parsedAge > 99) {
+        setStep2Error('Informe uma idade válida entre 14 e 99 anos.');
+        haptics.notifyWarning();
+        return;
+      }
+      if (!gender) {
+        setStep2Error('Selecione uma opção de gênero para personalizar seu perfil.');
+        haptics.notifyWarning();
+        return;
+      }
+      setStep2Error(null);
+    }
     haptics.tapMedium();
     if (step < TOTAL_STEPS) {
       setStep((s) => s + 1);
@@ -225,6 +279,7 @@ export default function OnboardingScreen() {
 
   const goBack = () => {
     haptics.tapLight();
+    setStep2Error(null);
     if (step > 1) {
       setStep((s) => s - 1);
     }
@@ -241,6 +296,7 @@ export default function OnboardingScreen() {
     const finalName = fullName.trim() || 'Concurseiro(a)';
     const finalWarName =
       sanitizeWarName(warName).trim() || finalName.split(' ')[0];
+    const parsedAge = Number(ageInput);
     const cleanFocus =
       focusSubjects.length > 0 ? focusSubjects : [FOCUS_AREA_OPTIONS[0]];
     const nowIso = new Date().toISOString();
@@ -249,6 +305,11 @@ export default function OnboardingScreen() {
       ...existingProfile,
       name: finalName,
       warName: finalWarName,
+      age:
+        Number.isInteger(parsedAge) && parsedAge >= 14 && parsedAge <= 99
+          ? parsedAge
+          : existingProfile.age,
+      gender: gender ?? existingProfile.gender,
       targetCareer,
       targetExamTitle: targetExamTitle.trim() || POPULAR_TARGETS[0].title,
       targetBanca,
@@ -270,7 +331,7 @@ export default function OnboardingScreen() {
     selectExamByTitleOrId(
       matchedPopular?.matchedExamId ||
         profile.targetExamTitle ||
-        'exam-sefaz-sp-2026',
+        'exam-prf-2027',
       targetBanca
     );
 
@@ -492,17 +553,17 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {/* PASSO 2: CARREIRA ALVO & IDENTIDADE */}
+          {/* PASSO 2: CONCURSO ALVO & IDENTIDADE */}
           {step === 2 && (
             <View style={styles.section}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Carreira & Identidade
+                Seu Foco & Identidade
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Selecione sua área alvo e como prefere ser chamado no seu Passaporte Cognitivo.
+                Nesta fase beta, concentramos preparação completa em 3 concursos: PRF, BACEN e EBSERH.
               </Text>
 
-              <View style={styles.grid}>
+              <View style={styles.listGap}>
                 {CAREER_OPTIONS.map((career) => {
                   const selected = targetCareer === career.id;
                   return (
@@ -522,21 +583,34 @@ export default function OnboardingScreen() {
                           setGuardianId(firstMatch.recommendedGuardian);
                         }
                       }}
-                      style={styles.careerCard}
+                      style={styles.careerCardFull}
                     >
-                      <Text
-                        style={[
-                          styles.careerLabel,
-                          { color: colors.textPrimary },
-                        ]}
-                      >
-                        {career.label}
-                      </Text>
-                      <Text
-                        style={[styles.careerSub, { color: colors.textMuted }]}
-                      >
-                        {career.subtitle}
-                      </Text>
+                      <View style={styles.careerRow}>
+                        <View style={styles.flex1}>
+                          <Text
+                            style={[
+                              styles.careerLabel,
+                              { color: colors.textPrimary },
+                            ]}
+                          >
+                            {career.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.careerSub,
+                              { color: colors.textMuted },
+                            ]}
+                          >
+                            {career.subtitle}
+                          </Text>
+                        </View>
+                        {selected ? (
+                          <CheckCircle2
+                            size={19}
+                            color={colors.accentPrimary}
+                          />
+                        ) : null}
+                      </View>
                     </Card>
                   );
                 })}
@@ -544,16 +618,93 @@ export default function OnboardingScreen() {
 
               <Card elevated style={styles.card}>
                 <InputField
-                  label="Nome de guerra ou primeiro nome (opcional)"
-                  placeholder="Ex: Ana, Lucas, Auditor Marcos"
-                  value={warName || fullName}
+                  label="Seu nome *"
+                  placeholder="Ex: Ana Paula, Lucas Mendes"
+                  value={fullName}
                   onChangeText={(t) => {
                     const clean = sanitizeWarName(t);
-                    setWarName(clean);
                     setFullName(clean);
+                    setWarName(clean.split(' ')[0] || clean);
+                    if (step2Error) setStep2Error(null);
                   }}
-                  helperText="Personaliza seu plano tático e o feedback do Tutor IA."
+                  helperText="Personaliza seu plano tático, notificações e Tutor IA."
                 />
+
+                <InputField
+                  label="Sua idade *"
+                  placeholder="Ex: 26"
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  value={ageInput}
+                  onChangeText={(t) => {
+                    const digits = t.replace(/[^0-9]/g, '').slice(0, 2);
+                    setAgeInput(digits);
+                    if (step2Error) setStep2Error(null);
+                  }}
+                  helperText="Usada para orientar metas realistas de estudo e TAF."
+                />
+
+                <View style={styles.genderBlock}>
+                  <Text
+                    style={[styles.genderLabel, { color: colors.textPrimary }]}
+                  >
+                    Gênero *
+                  </Text>
+                  <Text
+                    style={[styles.genderHint, { color: colors.textMuted }]}
+                  >
+                    Ajuda a pré-selecionar a tabela correta no TAF PRF quando aplicável.
+                  </Text>
+                  <View style={styles.chipsRow}>
+                    {GENDER_OPTIONS.map((opt) => {
+                      const active = gender === opt.id;
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => {
+                            haptics.tapLight();
+                            setGender(opt.id);
+                            if (step2Error) setStep2Error(null);
+                          }}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: active
+                                ? colors.accentPrimary
+                                : colors.bgElevated,
+                              borderColor: active
+                                ? colors.accentPrimary
+                                : colors.borderStrong,
+                            },
+                          ]}
+                        >
+                          {active ? <Check size={12} color="#FFFFFF" /> : null}
+                          <Text
+                            style={[
+                              styles.chipText,
+                              {
+                                color: active ? '#FFFFFF' : colors.textSecondary,
+                              },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {step2Error ? (
+                  <Text
+                    accessibilityRole="alert"
+                    style={[styles.step2ErrorText, { color: colors.accentRed }]}
+                  >
+                    {step2Error}
+                  </Text>
+                ) : null}
               </Card>
             </View>
           )}
@@ -562,16 +713,16 @@ export default function OnboardingScreen() {
           {step === 3 && (
             <View style={styles.section}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Concurso & Rotina Real
+                Cargo & Rotina Real
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Exibindo concursos de{' '}
-                {showAllCareers ? 'todas as áreas' : careerLabel}. Você também pode importar seu próprio edital depois.
+                Exibindo cargos de{' '}
+                {showAllCareers ? 'PRF, BACEN e EBSERH' : careerLabel}. Você poderá alternar entre editais a qualquer momento.
               </Text>
 
               <InputField
-                label="Filtrar concurso ou digitar personalizado"
-                placeholder="Buscar (ex: TJ-SP, TRT, PF, SEFAZ, INSS, OAB)..."
+                label="Filtrar cargo ou digitar personalizado"
+                placeholder="Buscar (ex: PRF, BACEN Auditor, Técnico, EBSERH)..."
                 value={examSearch}
                 onChangeText={(txt) => {
                   setExamSearch(txt);
@@ -1137,6 +1288,35 @@ const styles = StyleSheet.create({
   careerCard: {
     width: '48%',
     gap: 6,
+  },
+  careerCardFull: {
+    width: '100%',
+    paddingVertical: 14,
+    paddingHorizontal: 15,
+  },
+  careerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  genderBlock: {
+    gap: 8,
+  },
+  genderLabel: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.sm,
+    fontWeight: '700',
+  },
+  genderHint: {
+    fontFamily: fonts.regular,
+    fontSize: fontSize.xs,
+    lineHeight: 16,
+    marginTop: -4,
+  },
+  step2ErrorText: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.xs,
+    fontWeight: '600',
   },
   careerEmoji: { fontSize: 26 },
   careerLabel: {

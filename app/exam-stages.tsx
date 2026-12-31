@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Activity,
@@ -24,9 +25,10 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { isBacenExam } from '@/lib/data/prfBacenEditais';
+import { getExamFamily, getExamShortLabel } from '@/lib/examScope';
 import {
   BACEN_POST_EXAM_STAGES,
+  EBSERH_POST_EXAM_STAGES,
   PRF_POST_EXAM_STAGES,
   TAF_OFFICIAL_REFERENCE_TABLE,
   evaluatePrfTaf,
@@ -35,10 +37,12 @@ import {
   type TafSex,
 } from '@/lib/prfTaf';
 import { haptics } from '@/services/haptics';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
 import { fonts, fontSize, radius, spacing, useAppTheme } from '@/theme/tokens';
 
-type StagesTab = 'taf' | 'prf' | 'bacen';
+type PrfTab = 'taf' | 'prf';
+type OtherFamilyTab = 'prf' | 'bacen' | 'ebserh';
 
 function defaultInputForSex(sex: TafSex): TafInput {
   return sex === 'M'
@@ -61,28 +65,33 @@ function defaultInputForSex(sex: TafSex): TafInput {
 }
 
 export default function ExamStagesScreen() {
+  const router = useRouter();
   const { colors } = useAppTheme();
+  const profile = useAuthStore((s) => s.studentProfile);
   const activeExam = useStudyStore((s) => s.activeExam);
   const completedStageItems = useStudyStore((s) => s.completedStageItems);
   const toggleStageItem = useStudyStore((s) => s.toggleStageItem);
   const lastTafRecord = useStudyStore((s) => s.lastTafRecord);
   const saveTafRecord = useStudyStore((s) => s.saveTafRecord);
 
-  const [tab, setTab] = useState<StagesTab>(
-    isBacenExam(activeExam.id) ? 'bacen' : 'taf'
-  );
-  const [taf, setTaf] = useState<TafInput>(() =>
-    lastTafRecord
-      ? {
-          sex: lastTafRecord.sex,
-          barraFixa: lastTafRecord.barraFixa,
-          shuttleRunSeconds: lastTafRecord.shuttleRunSeconds,
-          impulsaoHorizontalMeters: lastTafRecord.impulsaoHorizontalMeters,
-          abdominalReps: lastTafRecord.abdominalReps,
-          corrida12MinMeters: lastTafRecord.corrida12MinMeters,
-        }
-      : defaultInputForSex('M')
-  );
+  const examFamily = useMemo(() => getExamFamily(activeExam), [activeExam]);
+  const examLabel = useMemo(() => getExamShortLabel(activeExam), [activeExam]);
+
+  const [prfTab, setPrfTab] = useState<PrfTab>('taf');
+  const [otherFamily, setOtherFamily] = useState<OtherFamilyTab>('prf');
+  const [taf, setTaf] = useState<TafInput>(() => {
+    if (lastTafRecord) {
+      return {
+        sex: lastTafRecord.sex,
+        barraFixa: lastTafRecord.barraFixa,
+        shuttleRunSeconds: lastTafRecord.shuttleRunSeconds,
+        impulsaoHorizontalMeters: lastTafRecord.impulsaoHorizontalMeters,
+        abdominalReps: lastTafRecord.abdominalReps,
+        corrida12MinMeters: lastTafRecord.corrida12MinMeters,
+      };
+    }
+    return defaultInputForSex(profile.gender === 'feminino' ? 'F' : 'M');
+  });
   const [savedNotice, setSavedNotice] = useState(false);
 
   const evaluation = useMemo(() => evaluatePrfTaf(taf), [taf]);
@@ -226,58 +235,126 @@ export default function ExamStagesScreen() {
     { key: 'corrida12MinMeters', resultId: 'corrida', step: 50, decimals: 0, min: 1000 },
   ];
 
+  const effectiveFamily: OtherFamilyTab =
+    examFamily === 'other' ? otherFamily : examFamily;
+  const headerTitle =
+    examFamily === 'prf'
+      ? 'TAF & Etapas • PRF 2027'
+      : examFamily === 'bacen'
+        ? 'Etapas Pós-Prova • BACEN 2027'
+        : examFamily === 'ebserh'
+          ? 'Etapas Pós-Prova • EBSERH'
+          : 'Etapas Pós-Prova';
+  const headerSubtitle =
+    examFamily === 'prf'
+      ? 'Anexo III PRF 2021 + Checklist Exclusivo PRF'
+      : examFamily === 'bacen'
+        ? `${examLabel} • Edital nº 01/2026`
+        : examFamily === 'ebserh'
+          ? `${examLabel} • Admissão CLT na Rede HU`
+          : 'Selecione um concurso para ver suas etapas';
+
+  const tab: 'taf' | 'prf' | 'bacen' | 'ebserh' =
+    effectiveFamily === 'prf' ? prfTab : effectiveFamily;
+
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScreenHeader
-          title="TAF PRF & Etapas Pós-Prova"
-          subtitle="Anexo III PRF 2021 + Cronograma BACEN 2027"
+          title={headerTitle}
+          subtitle={headerSubtitle}
           showBack
         />
 
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Segment tabs */}
-          <View
-            style={[
-              styles.tabsWrap,
-              {
-                backgroundColor: colors.bgElevated,
-                borderColor: colors.borderStrong,
-              },
-            ]}
-          >
-            {(
-              [
-                { id: 'taf', label: 'TAF PRF' },
-                { id: 'prf', label: 'Etapas PRF' },
-                { id: 'bacen', label: 'Etapas BACEN' },
-              ] as const
-            ).map((item) => {
-              const active = tab === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => {
-                    haptics.tapLight();
-                    setTab(item.id);
-                  }}
-                  style={[
-                    styles.tabBtn,
-                    active && { backgroundColor: colors.accentPrimary },
-                  ]}
-                >
-                  <Text
+          {/* Edital customizado fora do trio foco: abas separadas por concurso */}
+          {examFamily === 'other' && (
+            <View
+              style={[
+                styles.tabsWrap,
+                {
+                  backgroundColor: colors.bgElevated,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+            >
+              {(
+                [
+                  { id: 'prf', label: 'PRF' },
+                  { id: 'bacen', label: 'BACEN' },
+                  { id: 'ebserh', label: 'EBSERH' },
+                ] as const
+              ).map((item) => {
+                const active = otherFamily === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      haptics.tapLight();
+                      setOtherFamily(item.id);
+                    }}
                     style={[
-                      styles.tabText,
-                      { color: active ? '#FFFFFF' : colors.textSecondary },
+                      styles.tabBtn,
+                      active && { backgroundColor: colors.accentPrimary },
                     ]}
                   >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                    <Text
+                      style={[
+                        styles.tabText,
+                        { color: active ? '#FFFFFF' : colors.textSecondary },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Abas internas EXCLUSIVAS da PRF (TAF PRF | Etapas PRF) */}
+          {effectiveFamily === 'prf' && (
+            <View
+              style={[
+                styles.tabsWrap,
+                {
+                  backgroundColor: colors.bgElevated,
+                  borderColor: colors.borderStrong,
+                },
+              ]}
+            >
+              {(
+                [
+                  { id: 'taf', label: 'TAF PRF' },
+                  { id: 'prf', label: 'Etapas PRF' },
+                ] as const
+              ).map((item) => {
+                const active = prfTab === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      haptics.tapLight();
+                      setPrfTab(item.id);
+                    }}
+                    style={[
+                      styles.tabBtn,
+                      active && { backgroundColor: colors.accentPrimary },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.tabText,
+                        { color: active ? '#FFFFFF' : colors.textSecondary },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
           {tab === 'taf' && (
             <View style={{ gap: spacing.sm }}>
@@ -520,6 +597,32 @@ export default function ExamStagesScreen() {
               BACEN_POST_EXAM_STAGES,
               'Checklist Oficial • BACEN 2027 (FGV)'
             )}
+
+          {tab === 'ebserh' &&
+            renderStagesList(
+              EBSERH_POST_EXAM_STAGES,
+              'Checklist das Etapas Pós-Prova • EBSERH'
+            )}
+
+          <Card style={{ padding: 14, gap: 10 }}>
+            <Text
+              style={{
+                fontFamily: fonts.regular,
+                fontSize: fontSize.xs,
+                lineHeight: 18,
+                color: colors.textSecondary,
+              }}
+            >
+              Exibindo exclusivamente as etapas do seu edital ativo ({examLabel}).
+              Para ver outro concurso (PRF, BACEN ou EBSERH), altere o edital na aba Estudar.
+            </Text>
+            <Button
+              title="Trocar edital ativo em Estudar"
+              variant="secondary"
+              compact
+              onPress={() => router.push('/(tabs)/study')}
+            />
+          </Card>
         </ScrollView>
       </SafeAreaView>
     </AmbientCanvas>
