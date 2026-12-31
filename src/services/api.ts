@@ -15,11 +15,25 @@ import {
   buildSafeMobileCheckoutUrl,
   extractSafeAuthToken,
 } from '@/lib/planIntegrity';
+import {
+  createAgentClient,
+  resolveMobileAppOrigin,
+} from '@/modules/agent-core';
 import { secureStorage } from './secureStorage';
 
 export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL || 'https://argus-edu.vercel.app'
 ).replace(/\/$/, '');
+
+export const ARGUS_MOBILE_APP_ORIGIN = resolveMobileAppOrigin(
+  process.env.EXPO_PUBLIC_ARGUS_APP_ORIGIN
+);
+
+export const agentApi = createAgentClient({
+  baseUrl: API_BASE_URL,
+  appOrigin: ARGUS_MOBILE_APP_ORIGIN,
+  getAccessToken: () => secureStorage.getToken(),
+});
 
 export const LEGAL_URLS = {
   privacy: `${API_BASE_URL}/privacidade`,

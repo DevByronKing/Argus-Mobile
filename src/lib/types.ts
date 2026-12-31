@@ -302,6 +302,7 @@ export type CopilotMessage = {
     label: string;
     actionTab: string;
   };
+  toolResult?: Record<string, any> | null;
 };
 
 export type DailyMission = {
