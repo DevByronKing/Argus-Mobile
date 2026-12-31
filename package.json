@@ -22,6 +22,7 @@
     "expo-speech": "~58.0.4",
     "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",
+    "expo-updates": "~58.0.25",
     "expo-web-browser": "~58.1.0",
     "lucide-react-native": "^1.79.0",
     "react": "19.3.0",
@@ -48,7 +49,9 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test src/lib/__tests__/*.test.ts",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "update:preview": "npx eas-cli@latest update --channel preview --environment preview",
+    "update:production": "npx eas-cli@latest update --channel production --environment production"
   },
   "private": true
 }

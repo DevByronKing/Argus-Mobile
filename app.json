@@ -74,6 +74,14 @@
         "projectId": "78159b1a-8674-4bd8-b0cf-c0d3b79f7285"
       }
     },
-    "owner": "argus.edu"
+    "owner": "argus.edu",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/78159b1a-8674-4bd8-b0cf-c0d3b79f7285",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

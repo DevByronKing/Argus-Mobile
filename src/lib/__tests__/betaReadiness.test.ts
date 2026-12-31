@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import {
   EBSERH_2027_EXAMS,
@@ -262,3 +264,20 @@ test('ebserhData ships 3 editais, 15 valid FGV 5-opt questions, and complete stu
   assert.ok(EBSERH_TRAP_CHALLENGES.length >= 2);
   assert.ok(EBSERH_DISCURSIVE_PROMPTS.length >= 1);
 });
+
+test('EAS Update configuration is consistent across app.json, eas.json, and package.json', () => {
+  const rootDir = resolve(process.cwd());
+  const appJson = JSON.parse(readFileSync(resolve(rootDir, 'app.json'), 'utf8'));
+  const easJson = JSON.parse(readFileSync(resolve(rootDir, 'eas.json'), 'utf8'));
+  const pkgJson = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8'));
+
+  const projectId = appJson.expo?.extra?.eas?.projectId;
+  assert.ok(typeof projectId === 'string' && projectId.length > 0);
+  assert.deepEqual(appJson.expo?.runtimeVersion, { policy: 'appVersion' });
+  assert.equal(appJson.expo?.updates?.url, `https://u.expo.dev/${projectId}`);
+  assert.equal(easJson.build?.development?.channel, 'development');
+  assert.equal(easJson.build?.preview?.channel, 'preview');
+  assert.equal(easJson.build?.production?.channel, 'production');
+  assert.ok(pkgJson.dependencies?.['expo-updates']);
+});
+

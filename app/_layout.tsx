@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -19,18 +20,22 @@ import {
 import * as Linking from 'expo-linking';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Lock } from 'lucide-react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Lock, Sparkles, X } from 'lucide-react-native';
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { ArgusLogo } from '@/components/ArgusLogo';
 import { Button } from '@/components/ui/Button';
 import { flashcardMatchesExam, mistakeMatchesExam } from '@/lib/examScope';
 import { extractOAuthTokenFromUrl } from '@/lib/oauthDeepLink';
 import { toLocalDateKey } from '@/lib/studyStreak';
+import { appUpdatesService } from '@/services/appUpdates';
 import { biometricsService } from '@/services/biometrics';
 import { notificationsService } from '@/services/notifications';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStudyStore } from '@/store/useStudyStore';
-import { fonts, fontSize, useAppTheme } from '@/theme/tokens';
+import { fonts, fontSize, radius, useAppTheme } from '@/theme/tokens';
 
 function syncScheduledNotifications() {
   const study = useStudyStore.getState();
@@ -60,6 +65,87 @@ function syncScheduledNotifications() {
     .catch(() => {});
 }
 
+interface UpdateReadyBannerProps {
+  visible: boolean;
+  applying: boolean;
+  onApply: () => void;
+  onDismiss: () => void;
+}
+
+function UpdateReadyBanner({
+  visible,
+  applying,
+  onApply,
+  onDismiss,
+}: UpdateReadyBannerProps) {
+  const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+
+  if (!visible) return null;
+
+  return (
+    <View
+      style={[
+        styles.updateBanner,
+        {
+          top: insets.top + 10,
+          backgroundColor: colors.bgSurface,
+          borderColor: colors.borderStrong,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.updateBannerIcon,
+          { backgroundColor: colors.accentPrimarySoft },
+        ]}
+      >
+        <Sparkles size={16} color={colors.accentPrimary} />
+      </View>
+      <View style={styles.updateBannerCopy}>
+        <Text
+          style={[styles.updateBannerTitle, { color: colors.textPrimary }]}
+          numberOfLines={1}
+        >
+          Nova atualização do Argus pronta
+        </Text>
+        <Text
+          style={[styles.updateBannerSub, { color: colors.textSecondary }]}
+          numberOfLines={1}
+        >
+          Toque para aplicar as últimas melhorias.
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Atualizar aplicativo agora"
+        disabled={applying}
+        onPress={onApply}
+        style={[
+          styles.updateBannerBtn,
+          {
+            backgroundColor: colors.accentPrimary,
+            opacity: applying ? 0.65 : 1,
+          },
+        ]}
+      >
+        <Text style={styles.updateBannerBtnText}>
+          {applying ? 'Aplicando...' : 'Atualizar'}
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Fechar aviso de atualização"
+        hitSlop={8}
+        onPress={onDismiss}
+        style={styles.updateBannerClose}
+      >
+        <X size={16} color={colors.textMuted} />
+      </Pressable>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const { colors, isDark } = useAppTheme();
   const systemColorScheme = useColorScheme();
@@ -72,6 +158,8 @@ export default function RootLayout() {
   const recordDailyActivity = useStudyStore((s) => s.recordDailyActivity);
 
   const [isBiometricLocked, setIsBiometricLocked] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
   const appStateRef = useRef<string | null | undefined>(AppState.currentState);
   const lastHandledTokenRef = useRef<string | null>(null);
 
@@ -92,10 +180,32 @@ export default function RootLayout() {
     }
   };
 
+  const handleApplyUpdate = async () => {
+    if (applyingUpdate) return;
+    setApplyingUpdate(true);
+    try {
+      await appUpdatesService.applyDownloadedUpdate();
+    } finally {
+      setApplyingUpdate(false);
+    }
+  };
+
   useEffect(() => {
+    const runOtaCheck = () => {
+      appUpdatesService
+        .checkAndDownloadUpdate()
+        .then((res) => {
+          if (res.status === 'downloaded') {
+            setUpdateReady(true);
+          }
+        })
+        .catch(() => {});
+    };
+
     hydrateSession();
     recordDailyActivity();
     syncScheduledNotifications();
+    runOtaCheck();
 
     const sub = AppState.addEventListener(
       'change',
@@ -107,6 +217,7 @@ export default function RootLayout() {
           refreshSession();
           recordDailyActivity();
           syncScheduledNotifications();
+          runOtaCheck();
           if (
             Platform.OS !== 'web' &&
             prev === 'background' &&
@@ -185,6 +296,13 @@ export default function RootLayout() {
         <Stack.Screen name="upgrade" options={{ presentation: 'modal' }} />
       </Stack>
 
+      <UpdateReadyBanner
+        visible={updateReady && !showBiometricLock}
+        applying={applyingUpdate}
+        onApply={handleApplyUpdate}
+        onDismiss={() => setUpdateReady(false)}
+      />
+
       {showBiometricLock && (
         <View
           style={[
@@ -224,6 +342,58 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  updateBanner: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 998,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  updateBannerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateBannerCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  updateBannerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  updateBannerSub: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+  },
+  updateBannerBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+  },
+  updateBannerBtnText: {
+    fontFamily: fonts.bold,
+    color: '#FFFFFF',
+    fontSize: fontSize.xs,
+    fontWeight: '700',
+  },
+  updateBannerClose: {
+    padding: 4,
+  },
   lockOverlay: {
     position: 'absolute',
     inset: 0,

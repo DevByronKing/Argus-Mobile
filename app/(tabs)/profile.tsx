@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Cloud,
   Crown,
+  Download,
   ExternalLink,
   FileText,
   Fingerprint,
@@ -62,6 +63,7 @@ import { sanitizeWarName } from '@/lib/onboardingCatalog';
 import { toLocalDateKey } from '@/lib/studyStreak';
 import type { StudentGender } from '@/lib/types';
 import { LEGAL_URLS } from '@/services/api';
+import { appUpdatesService } from '@/services/appUpdates';
 import { biometricsService } from '@/services/biometrics';
 import { haptics } from '@/services/haptics';
 import { notificationsService } from '@/services/notifications';
@@ -126,7 +128,14 @@ export default function ProfileTab() {
   const [syncing, setSyncing] = useState<boolean>(false);
   const [testingNotif, setTestingNotif] = useState<boolean>(false);
   const [syncNote, setSyncNote] = useState<string>('');
+  const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
+  const [updateReadyToApply, setUpdateReadyToApply] = useState<boolean>(false);
+  const [updateNotice, setUpdateNotice] = useState<string>('');
   const [prefNotice, setPrefNotice] = useState<string | null>(null);
+  const updateInfo = useMemo(
+    () => appUpdatesService.getUpdateRuntimeInfo(),
+    []
+  );
   const [logoutModalOpen, setLogoutModalOpen] = useState<boolean>(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState<string>('');
@@ -211,6 +220,26 @@ export default function ProfileTab() {
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleCheckForUpdates = async () => {
+    setCheckingUpdate(true);
+    haptics.tapLight();
+    try {
+      const res = await appUpdatesService.checkAndDownloadUpdate({ force: true });
+      setUpdateNotice(res.message);
+      if (res.status === 'downloaded') {
+        setUpdateReadyToApply(true);
+        haptics.notifySuccess();
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleApplyAppUpdate = async () => {
+    haptics.tapMedium();
+    await appUpdatesService.applyDownloadedUpdate();
   };
 
   const applyNotificationPrefs = async (partial: Partial<NotificationPrefs>) => {
@@ -587,6 +616,58 @@ export default function ProfileTab() {
               onPress={handleCloudSync}
               icon={<RefreshCw size={14} color={colors.textPrimary} />}
             />
+          </Card>
+
+          {/* Atualizações do App (OTA) */}
+          <Card elevated style={styles.planCard}>
+            <View style={styles.rowBetween}>
+              <View style={styles.rowGap}>
+                <Download size={19} color={colors.accentPrimary} />
+                <Text
+                  style={[styles.sectionTitle, { color: colors.textPrimary }]}
+                >
+                  Atualizações do App (OTA)
+                </Text>
+              </View>
+              <Badge
+                label={
+                  updateInfo.isEnabled
+                    ? updateInfo.channel?.toUpperCase() || 'OTA ATIVO'
+                    : 'LOCAL'
+                }
+                tone={updateInfo.isEnabled ? 'green' : 'amber'}
+                hasDot
+              />
+            </View>
+            <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+              {`Versão ${updateInfo.appVersion}${updateInfo.channel ? ` • Canal ${updateInfo.channel}` : ''}${updateInfo.updateId ? ` • Build ${updateInfo.updateId.slice(0, 8)}` : ''}`}
+            </Text>
+            <Text style={[styles.planDesc, { color: colors.textSecondary }]}>
+              {updateNotice ||
+                (updateInfo.isEnabled
+                  ? 'Atualizações automáticas ativadas: correções e melhorias chegam direto ao abrir o app, sem reinstalar o APK.'
+                  : 'As atualizações automáticas funcionam nos builds instalados (APK Preview ou Loja).')}
+            </Text>
+            <View style={styles.planActions}>
+              <Button
+                title="Verificar Atualizações"
+                variant="secondary"
+                compact
+                fullWidth={false}
+                loading={checkingUpdate}
+                onPress={handleCheckForUpdates}
+                icon={<RefreshCw size={14} color={colors.textPrimary} />}
+              />
+              {updateReadyToApply ? (
+                <Button
+                  title="Reiniciar e Aplicar"
+                  compact
+                  fullWidth={false}
+                  onPress={handleApplyAppUpdate}
+                  icon={<Download size={14} color="#FFFFFF" />}
+                />
+              ) : null}
+            </View>
           </Card>
 
           {/* Assinatura */}
