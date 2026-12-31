@@ -46,8 +46,11 @@ function getNativePurchasesModule(): any | null {
   if (Constants.appOwnership === 'expo') return null;
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require('react-native-purchases');
+    const pkgName = 'react-native-purchases';
+    // Acesso dinâmico evita erro/warning de resolução no Metro/Expo Go enquanto o módulo nativo não estiver instalado
+    const dynamicRequire = (globalThis as Record<string, any>)['require'];
+    if (typeof dynamicRequire !== 'function') return null;
+    const mod = dynamicRequire(pkgName);
     return mod?.default || mod || null;
   } catch {
     return null;

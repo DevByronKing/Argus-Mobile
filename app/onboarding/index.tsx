@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -100,9 +100,14 @@ export default function OnboardingScreen() {
   const enterDemoMode = useAuthStore((s) => s.enterDemoMode);
   const selectExamByTitleOrId = useStudyStore((s) => s.selectExamByTitleOrId);
 
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [step, setStep] = useState(
     Math.min(TOTAL_STEPS, Math.max(1, draft?.step || 1))
   );
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [step]);
   const [mainPainPoint, setMainPainPoint] = useState<StudyPainPointId>(
     draft?.mainPainPoint || existingProfile.mainPainPoint || 'pegadinhas'
   );
@@ -452,6 +457,7 @@ export default function OnboardingScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -734,7 +740,11 @@ export default function OnboardingScreen() {
 
               <View style={styles.filterHeaderRow}>
                 <Badge
-                  label={`${filteredTargets.length} editais disponíveis`}
+                  label={`${filteredTargets.length} ${
+                    filteredTargets.length === 1
+                      ? 'edital disponível'
+                      : 'editais disponíveis'
+                  }`}
                   tone="brand"
                 />
                 <Pressable
@@ -1223,7 +1233,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   backPlaceholder: { width: 40, height: 40 },
-  scroll: { padding: 16, paddingBottom: 32 },
+  scroll: { padding: 16, paddingBottom: 56 },
   section: { gap: 14 },
   title: {
     fontFamily: fonts.extrabold,

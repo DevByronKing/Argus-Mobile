@@ -197,3 +197,29 @@ test('app/(tabs)/copilot.tsx usa useAgentChat, expo-speech, AgentInlineToolCard 
   assert.ok(source.includes('/upgrade?source=quota&feature=copilot'));
   assert.ok(source.includes('ARGUS_MOBILE_APP_ORIGIN'));
 });
+
+test('regressão: useAgentChat não dispara callbacks de store dentro de setMessages e só atualiza quota em sucesso/429', () => {
+  const hookSource = readFileSync(
+    resolve(process.cwd(), 'src/modules/agent-core/useAgentChat.ts'),
+    'utf8'
+  );
+  assert.ok(!/setMessages\(\(prev\)\s*=>\s*\{[\s\S]*?onMessagesChangeRef/.test(hookSource));
+  assert.ok(hookSource.includes("res.code === 'AGENT_QUOTA_EXCEEDED'"));
+  assert.ok(hookSource.includes('replaceMessagesSilently'));
+});
+
+test('regressão: Card.tsx propaga layout width/flex ao Animated.View externo e iap.ts evita require literal', () => {
+  const cardSource = readFileSync(
+    resolve(process.cwd(), 'src/components/ui/Card.tsx'),
+    'utf8'
+  );
+  assert.ok(cardSource.includes('outerFrameStyle'));
+  assert.ok(cardSource.includes('StyleSheet.flatten(style)'));
+
+  const iapSource = readFileSync(
+    resolve(process.cwd(), 'src/services/iap.ts'),
+    'utf8'
+  );
+  assert.ok(!iapSource.includes("require('react-native-purchases')"));
+});
+

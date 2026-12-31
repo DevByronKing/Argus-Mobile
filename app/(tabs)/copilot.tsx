@@ -302,6 +302,7 @@ export default function CopilotTab() {
     selectConversation,
     archiveConversation,
     startNewConversation,
+    replaceMessagesSilently,
     toggleSpeech,
   } = useAgentChat({
     appOrigin: ARGUS_MOBILE_APP_ORIGIN,
@@ -317,6 +318,33 @@ export default function CopilotTab() {
     platformAdapter,
     actionAdapter,
   });
+
+  // Mantém a UI sincronizada caso o store seja limpo externamente (logout/reset) ou reidratado após mount
+  const prevStoredLenRef = useRef(storedMessages.length);
+  useEffect(() => {
+    const prevLen = prevStoredLenRef.current;
+    prevStoredLenRef.current = storedMessages.length;
+    if (sending) return;
+
+    if (prevLen > 0 && storedMessages.length === 0 && messages.length > 0) {
+      replaceMessagesSilently([], null);
+    } else if (
+      prevLen === 0 &&
+      storedMessages.length > 0 &&
+      messages.length === 0
+    ) {
+      replaceMessagesSilently(
+        toAgentUiMessages(storedMessages),
+        activeAgentConversationId
+      );
+    }
+  }, [
+    storedMessages,
+    activeAgentConversationId,
+    messages.length,
+    sending,
+    replaceMessagesSilently,
+  ]);
 
   const sendMessage = async (textToSend?: string) => {
     const query = (textToSend ?? input).trim();
@@ -1179,8 +1207,10 @@ const styles = StyleSheet.create({
     maxHeight: 108,
     minHeight: 36,
     paddingVertical: 6,
+    paddingHorizontal: 6,
     fontFamily: fonts.regular,
     fontSize: fontSize.base,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null),
   },
   sendBtnWrap: {
     borderRadius: 22,
