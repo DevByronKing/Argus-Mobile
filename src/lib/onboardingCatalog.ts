@@ -171,6 +171,7 @@ export const BANCAS_LIST = [
 ] as const;
 
 export const FOCUS_AREA_OPTIONS = [
+  'Legislação de Trânsito',
   'Direito Administrativo',
   'Direito Constitucional',
   'Direito Tributário',

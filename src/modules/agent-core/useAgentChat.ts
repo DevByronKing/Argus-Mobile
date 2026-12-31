@@ -89,20 +89,45 @@ export function useAgentChat(options: UseAgentChatOptions) {
     onQuotaExceeded,
   ]);
 
+  const didMountMessagesRef = useRef(false);
+  const didMountConvIdRef = useRef(false);
+  const skipNextMessagesEffectRef = useRef(false);
+
   const applyMessages = useCallback(
     (updater: AgentUiMessage[] | ((prev: AgentUiMessage[]) => AgentUiMessage[])) => {
-      setMessages((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        onMessagesChangeRef.current?.(next);
-        return next;
-      });
+      setMessages(updater);
     },
     []
   );
 
   const applyConversationId = useCallback((id: string | null) => {
     setActiveConversationId(id);
-    onConversationIdChangeRef.current?.(id);
+  }, []);
+
+  useEffect(() => {
+    if (!didMountMessagesRef.current) {
+      didMountMessagesRef.current = true;
+      return;
+    }
+    if (skipNextMessagesEffectRef.current) {
+      skipNextMessagesEffectRef.current = false;
+      return;
+    }
+    onMessagesChangeRef.current?.(messages);
+  }, [messages]);
+
+  useEffect(() => {
+    if (!didMountConvIdRef.current) {
+      didMountConvIdRef.current = true;
+      return;
+    }
+    onConversationIdChangeRef.current?.(activeConversationId);
+  }, [activeConversationId]);
+
+  const replaceMessagesSilently = useCallback((next: AgentUiMessage[], convId: string | null = null) => {
+    skipNextMessagesEffectRef.current = true;
+    setMessages(next);
+    setActiveConversationId(convId);
   }, []);
 
   const client = useMemo(
@@ -258,8 +283,12 @@ export function useAgentChat(options: UseAgentChatOptions) {
           history: historySnapshot,
         });
 
-        if (res.quota) setQuota(res.quota);
-        if (res.plan) setPlan(res.plan);
+        if ((res.success || res.code === 'AGENT_QUOTA_EXCEEDED') && res.quota) {
+          setQuota(res.quota);
+        }
+        if ((res.success || res.code === 'AGENT_QUOTA_EXCEEDED') && res.plan) {
+          setPlan(res.plan);
+        }
         if (res.conversationId) applyConversationId(res.conversationId);
 
         if (!res.success) {
@@ -365,6 +394,7 @@ export function useAgentChat(options: UseAgentChatOptions) {
     archiveConversation,
     startNewConversation,
     clearLocalMessages,
+    replaceMessagesSilently,
     toggleSpeech,
   };
 }

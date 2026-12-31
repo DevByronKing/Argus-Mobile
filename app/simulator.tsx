@@ -485,7 +485,7 @@ export default function SimulatorScreen() {
                           { color: active ? '#FFFFFF' : colors.textSecondary },
                         ]}
                       >
-                        {level.toUpperCase()}
+                        {level === 'media' ? 'MÉDIA' : level.toUpperCase()}
                       </Text>
                     </Pressable>
                   );

@@ -67,7 +67,7 @@ export function Card({
 
     if (onPress) {
       return (
-        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        <Animated.View style={[style, { backgroundColor: 'transparent', borderWidth: 0, padding: 0, shadowOpacity: 0, elevation: 0 }, { transform: [{ scale: scaleAnim }] }]}>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -110,8 +110,32 @@ export function Card({
   ];
 
   if (onPress) {
+    const outerLayout = StyleSheet.flatten(style);
+    const outerFrameStyle: ViewStyle = outerLayout
+      ? {
+          ...(outerLayout.width !== undefined ? { width: outerLayout.width } : {}),
+          ...(outerLayout.minWidth !== undefined ? { minWidth: outerLayout.minWidth } : {}),
+          ...(outerLayout.maxWidth !== undefined ? { maxWidth: outerLayout.maxWidth } : {}),
+          ...(outerLayout.flex !== undefined ? { flex: outerLayout.flex } : {}),
+          ...(outerLayout.flexGrow !== undefined ? { flexGrow: outerLayout.flexGrow } : {}),
+          ...(outerLayout.flexShrink !== undefined ? { flexShrink: outerLayout.flexShrink } : {}),
+          ...(outerLayout.flexBasis !== undefined ? { flexBasis: outerLayout.flexBasis } : {}),
+          ...(outerLayout.alignSelf !== undefined ? { alignSelf: outerLayout.alignSelf } : {}),
+          ...(outerLayout.margin !== undefined ? { margin: outerLayout.margin } : {}),
+          ...(outerLayout.marginTop !== undefined ? { marginTop: outerLayout.marginTop } : {}),
+          ...(outerLayout.marginBottom !== undefined ? { marginBottom: outerLayout.marginBottom } : {}),
+          ...(outerLayout.marginHorizontal !== undefined ? { marginHorizontal: outerLayout.marginHorizontal } : {}),
+          ...(outerLayout.marginVertical !== undefined ? { marginVertical: outerLayout.marginVertical } : {}),
+        }
+      : {};
+
     return (
-      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+      <Animated.View
+        style={[
+          outerFrameStyle,
+          { transform: [{ scale: scaleAnim }] },
+        ]}
+      >
         <Pressable
           accessibilityRole="button"
           onPress={() => {
@@ -120,7 +144,11 @@ export function Card({
           }}
           onPressIn={() => animateTo(0.978)}
           onPressOut={() => animateTo(1)}
-          style={({ pressed }) => [cardStyles, pressed && { opacity: 0.93 }]}
+          style={({ pressed }) => [
+            cardStyles,
+            outerFrameStyle.width !== undefined ? { width: '100%' } : null,
+            pressed && { opacity: 0.93 },
+          ]}
         >
           {children}
         </Pressable>
